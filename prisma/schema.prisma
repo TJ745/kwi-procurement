@@ -355,6 +355,8 @@ model PurchaseOrder {
   supplierTelephone     String?
   supplierVat           String?
   quotationRef          String?
+  // Date of the supplier's quotation, printed in the PO's opening line.
+  quotationDate         DateTime?               @db.Date
   // Supplier's invoice for this order (also read by the PO Tracker).
   invoiceNo             String?
   // Amounts in `currency`, rounded to its minor units; computed on the server.

@@ -82,7 +82,8 @@ export function PurchaseOrderForm({
   revision,
 }: PurchaseOrderFormProps) {
   const router = useRouter();
-  const [asRevision, setAsRevision] = useState(Boolean(revision));
+  // Unticked by default: a revision is only made when the user ticks it.
+  const [asRevision, setAsRevision] = useState(false);
   const [revisionReason, setRevisionReason] = useState("");
   const { form, onSubmit } = useActionForm({
     schema: purchaseOrderSchema,
@@ -179,6 +180,7 @@ export function PurchaseOrderForm({
             <TextField control={control} name="supplierEmail" label="Email" type="email" autoComplete="off" />
             <TextField control={control} name="supplierTelephone" label="Tel" type="tel" autoComplete="off" />
             <TextField control={control} name="quotationRef" label="Quotation reference" autoComplete="off" />
+            <DateField control={control} name="quotationDate" label="Quotation date" displayFormat={dateFormat} clearable />
             <TextField control={control} name="invoiceNo" label="Invoice No" autoComplete="off" />
           </FieldGroup>
         </CardContent>
@@ -304,9 +306,9 @@ export function PurchaseOrderForm({
           <CardHeader>
             <CardTitle>Revision</CardTitle>
             <CardDescription>
-              This order is {revision.statusLabel.toLowerCase()}. Saving as a revision keeps the current version ({number}) so
-              it can still be viewed and printed, and renumbers the order {revision.nextNumber}. Untick to correct the
-              current version without a new revision.
+              This order is {revision.statusLabel.toLowerCase()}. Changes are saved to the current version ({number}).
+              Tick below to save them as revision {revision.nextNumber} instead: the current version is kept so it can
+              still be viewed and printed.
             </CardDescription>
           </CardHeader>
           <CardContent className="flex flex-col gap-4">

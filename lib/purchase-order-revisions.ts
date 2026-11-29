@@ -27,6 +27,9 @@ export function toSnapshot(order: PurchaseOrderDocument): Prisma.InputJsonValue 
 export function fromSnapshot(snapshot: Prisma.JsonValue): PurchaseOrderDocument {
   const order = structuredClone(snapshot) as Record<string, unknown>;
   for (const key of DATE_FIELDS) order[key] = new Date(order[key] as string);
+  // Optional, and missing from versions saved before it existed (left missing,
+  // so undoing a revision doesn't clear it).
+  if (typeof order.quotationDate === "string") order.quotationDate = new Date(order.quotationDate);
   for (const key of DECIMAL_FIELDS) order[key] = new Prisma.Decimal(order[key] as string);
   order.lines = (order.lines as Record<string, unknown>[]).map((line) => {
     const copy = { ...line };

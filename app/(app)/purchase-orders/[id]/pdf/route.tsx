@@ -73,6 +73,7 @@ export async function GET(request: Request, { params }: RouteContext<"/purchase-
       telephone: order.supplierTelephone,
       vat: order.supplierVat,
       quotationRef: order.quotationRef,
+      quotationDate: order.quotationDate ? formatDate.calendarDate(order.quotationDate) : null,
       invoiceNo: order.invoiceNo,
     },
     order: {

@@ -137,6 +137,7 @@ export async function loadSnapshot(entity: AuditEntity, id: string): Promise<Sna
           supplierTelephone: field("Supplier tel", r.supplierTelephone),
           supplierVat: field("Supplier VAT", r.supplierVat),
           quotationRef: field("Quotation ref", r.quotationRef),
+          quotationDate: field("Quotation date", r.quotationDate && toIsoDate(r.quotationDate)),
           invoiceNo: field("Invoice no", r.invoiceNo),
           lines: field("Items", clip(r.lines.map((l) => `${l.lineNo}. ${l.name} — ${formatQuantity(l.quantity)} ${l.unit} × ${formatMoney(l.unitPrice.toString(), r.currency, false)} = ${formatMoney(l.total.toString(), r.currency, false)}`).join("; "))),
           discount: field("Discount", m(r.discount)),

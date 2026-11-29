@@ -43,6 +43,7 @@ export type PurchaseOrderPdfData = {
     telephone: string | null;
     vat: string | null;
     quotationRef: string | null;
+    quotationDate: string | null;
     invoiceNo: string | null;
   };
   order: {
@@ -367,7 +368,7 @@ export function PurchaseOrderPdf({ data }: { data: PurchaseOrderPdfData }) {
         <Text style={s.intro}>
           With reference to above mentioned subject & your above Quotation Ref{" "}
           <Text style={s.bold}>{supplier.quotationRef || "—"}</Text>, Dated{" "}
-          <Text style={s.bold}>{order.orderDate}</Text>, we hereby confirmed the
+          <Text style={s.bold}>{supplier.quotationDate || "—"}</Text>, we hereby confirmed the
           order for the <Text style={s.bold}>{order.subject}</Text> as follows:
         </Text>
 

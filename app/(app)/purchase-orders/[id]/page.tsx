@@ -200,6 +200,10 @@ export default async function Page({ params }: PageProps<"/purchase-orders/[id]"
               <Detail label="Email" value={order.supplierEmail} />
               <Detail label="Tel" value={order.supplierTelephone} />
               <Detail label="Quotation reference" value={order.quotationRef} />
+              <Detail
+                label="Quotation date"
+                value={order.quotationDate ? formatDate.calendarDate(order.quotationDate) : null}
+              />
               <Detail label="Invoice No" value={order.invoiceNo} />
             </dl>
           </CardContent>

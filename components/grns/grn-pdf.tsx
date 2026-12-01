@@ -151,7 +151,12 @@ const s = StyleSheet.create({
     fontSize: 7,
   },
   // "Signature" above the line, "Date" below it on the left.
-  signRule: { borderTopWidth: 1, borderTopColor: "#737373", marginTop: 1, marginBottom: 3 },
+  signRule: {
+    borderTopWidth: 1,
+    borderTopColor: "#737373",
+    marginTop: 1,
+    marginBottom: 3,
+  },
   footer: {
     position: "absolute",
     bottom: 18,
@@ -201,7 +206,13 @@ function KV({
   return (
     <View style={s.kv}>
       <Text style={s.kvLabel}>{label}</Text>
-      <Text style={[s.kvValue, strong ? s.bold : {}, large ? { fontSize: 9.5 } : {}]}>
+      <Text
+        style={[
+          s.kvValue,
+          strong ? s.bold : {},
+          large ? { fontSize: 9.5 } : {},
+        ]}
+      >
         {value || "—"}
       </Text>
     </View>
@@ -212,7 +223,9 @@ function SignatureBox({ signatory }: { signatory: Signatory }) {
   return (
     <View style={s.signBox}>
       <Text style={s.signTitle}>{signatory.title || " "}</Text>
-      {signatory.position && <Text style={[s.muted, { marginTop: 2 }]}>{signatory.position}</Text>}
+      {signatory.position && (
+        <Text style={[s.muted, { marginTop: 2 }]}>{signatory.position}</Text>
+      )}
       {signatory.name && <Text style={{ marginTop: 2 }}>{signatory.name}</Text>}
       <View style={s.signLine}>
         <Text>Signature</Text>
@@ -225,7 +238,10 @@ function SignatureBox({ signatory }: { signatory: Signatory }) {
 
 export function GrnPdf({ data }: { data: GrnPdfData }) {
   const { company } = data;
-  const footer = pdfFooterLayout(company.footer, { pageWidth: A4_WIDTH.landscape, inset: 28 });
+  const footer = pdfFooterLayout(company.footer, {
+    pageWidth: A4_WIDTH.landscape,
+    inset: 28,
+  });
   const registration = [
     company.vat && `VAT: ${company.vat}`,
     company.cr && `CR: ${company.cr}`,
@@ -243,10 +259,7 @@ export function GrnPdf({ data }: { data: GrnPdfData }) {
       <Page
         size="A4"
         orientation="landscape"
-        style={[
-          s.page,
-          footer ? { paddingBottom: footer.padding } : {},
-        ]}
+        style={[s.page, footer ? { paddingBottom: footer.padding } : {}]}
       >
         <View style={s.header}>
           <View style={s.company}>
@@ -268,7 +281,10 @@ export function GrnPdf({ data }: { data: GrnPdfData }) {
             <Text style={[s.bold, { fontSize: 10.5, marginTop: 3 }]}>
               {data.number}
             </Text>
-            <Text style={[s.muted, { marginTop: 2 }]}>Date: {data.date}</Text>          </View>
+            <Text style={[s.muted, { marginTop: 2 }]}>
+              Date: {data.date}
+            </Text>{" "}
+          </View>
         </View>
 
         <View style={s.panels}>
@@ -282,7 +298,11 @@ export function GrnPdf({ data }: { data: GrnPdfData }) {
             <KV label="MR Ref" value={data.mrRef} strong />
             <KV label="PO Ref" value={data.poRef} strong />
             <KV label="Invoice No" value={data.invoiceNo} strong />
-            <KV label="Delivery note" value={data.deliveryNote ? "Received" : "Not received"} strong />
+            <KV
+              label="Delivery"
+              value={data.deliveryNote ? "Received" : "Not received"}
+              strong
+            />
           </View>
           <View style={[s.panel, { flex: 1.2 }]}>
             <Text style={s.panelTitle}>Order</Text>
@@ -297,7 +317,12 @@ export function GrnPdf({ data }: { data: GrnPdfData }) {
                     <View style={s.box}>
                       {data.deliveredBy === method.value && (
                         <Svg width={7} height={7} viewBox="0 0 10 10">
-                          <Polyline points="1.2,5.4 4,8.2 8.8,1.8" stroke="#171717" strokeWidth={1.8} fill="none" />
+                          <Polyline
+                            points="1.2,5.4 4,8.2 8.8,1.8"
+                            stroke="#171717"
+                            strokeWidth={1.8}
+                            fill="none"
+                          />
                         </Svg>
                       )}
                     </View>
@@ -373,10 +398,7 @@ export function GrnPdf({ data }: { data: GrnPdfData }) {
 
         <PdfFooterImage layout={footer} />
         <View
-          style={[
-            s.footer,
-            footer ? { bottom: footer.textBottom } : {},
-          ]}
+          style={[s.footer, footer ? { bottom: footer.textBottom } : {}]}
           fixed
         >
           <Text>

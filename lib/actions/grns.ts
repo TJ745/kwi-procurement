@@ -10,14 +10,14 @@ import { allocateDocumentNumber } from "@/lib/numbering";
 import { lockPurchaseOrder } from "@/lib/payment-balance";
 import { prisma } from "@/lib/prisma";
 import { recordIdSchema } from "@/lib/validation/master-data";
-import { type GrnInput, grnSchema } from "@/lib/validation/grn";
+import { type GrnInput, grnSchema, type ManualGrnInput, manualGrnSchema } from "@/lib/validation/grn";
 
 // Interactive transactions queue on row locks; allow for that.
 const TRANSACTION_OPTIONS = { maxWait: 10_000, timeout: 20_000 };
 
 const orNull = (value: string) => (value === "" ? null : value);
 
-async function assertDepartments(tx: Prisma.TransactionClient, input: GrnInput) {
+async function assertDepartments(tx: Prisma.TransactionClient, input: GrnInput | ManualGrnInput) {
   const ids = [...new Set([input.departmentId, ...input.lines.map((line) => line.departmentId)])];
   const found = await tx.department.count({ where: { id: { in: ids } } });
   if (found !== ids.length) throw new ActionError("A selected department no longer exists. Refresh the page.");
@@ -66,7 +66,7 @@ async function buildLines(
   });
 }
 
-function toHeader(input: GrnInput) {
+function toHeader(input: GrnInput | ManualGrnInput) {
   return {
     receiptDate: new Date(`${input.receiptDate}T00:00:00.000Z`),
     departmentId: input.departmentId,
@@ -136,6 +136,7 @@ export async function updateGrn(id: string, input: unknown) {
       prisma.$transaction(async (tx) => {
         const current = await tx.goodsReceipt.findUnique({ where: { id }, select: { purchaseOrderId: true } });
         if (!current) throw new ActionError("This goods received note no longer exists. Refresh the page.");
+        if (!current.purchaseOrderId) throw new ActionError("This is a manual GRN. Reload the page and try again.");
         await lockPurchaseOrder(tx, current.purchaseOrderId);
         await assertDepartments(tx, data);
         const lines = await buildLines(tx, current.purchaseOrderId, data, id);
@@ -144,6 +145,93 @@ export async function updateGrn(id: string, input: unknown) {
         return tx.goodsReceipt.update({
           where: { id },
           data: { ...toHeader(data), lines: { createMany: { data: lines } } },
+          select: { id: true },
+        });
+      }, TRANSACTION_OPTIONS),
+  });
+}
+
+/** Manual GRN lines as typed; Short / Excess compare Received with Ordered. */
+function manualLines(input: ManualGrnInput) {
+  return input.lines.map((line, index): Omit<Prisma.GoodsReceiptLineCreateManyInput, "goodsReceiptId"> => {
+    const { short, excess, accepted } = lineQuantities(line.orderedQty, line.receivedQty, line.rejectedQty);
+    return {
+      purchaseOrderLineId: null,
+      lineNo: index + 1,
+      itemCode: orNull(line.itemCode),
+      description: line.description,
+      unit: line.unit,
+      departmentId: line.departmentId,
+      orderedQty: line.orderedQty,
+      outstandingQty: line.orderedQty,
+      receivedQty: line.receivedQty,
+      shortQty: short,
+      excessQty: excess,
+      rejectedQty: line.rejectedQty,
+      acceptedQty: accepted,
+    };
+  });
+}
+
+function manualHeader(input: ManualGrnInput) {
+  return { ...toHeader(input), projectId: input.projectId, poRef: input.poRef, mrRef: orNull(input.mrRef) };
+}
+
+async function assertProject(tx: Prisma.TransactionClient, projectId: string) {
+  if (!(await tx.project.count({ where: { id: projectId } }))) {
+    throw new ActionError("Some selections are no longer available.", { projectId: "This project no longer exists." });
+  }
+}
+
+/** A GRN against a PO made outside the system (e.g. in Excel): everything is typed in. */
+export async function createManualGrn(input: unknown) {
+  return runMutation({
+    requirement: "grns:create",
+    audit: { entity: "grn", action: "create" },
+    schema: manualGrnSchema,
+    input,
+    success: "Goods received note created.",
+    refreshPage: false,
+    run: (data, { user, settings }) =>
+      prisma.$transaction(async (tx) => {
+        await assertProject(tx, data.projectId);
+        await assertDepartments(tx, data);
+        const number = await allocateFreeNumber(tx, settings.timeZone);
+        return tx.goodsReceipt.create({
+          data: {
+            ...manualHeader(data),
+            number,
+            purchaseOrderId: null,
+            createdById: user.id,
+            lines: { createMany: { data: manualLines(data) } },
+          },
+          select: { id: true },
+        });
+      }, TRANSACTION_OPTIONS),
+  });
+}
+
+export async function updateManualGrn(id: string, input: unknown) {
+  return runMutation({
+    requirement: "grns:edit",
+    audit: { entity: "grn", action: "update" },
+    schema: manualGrnSchema.and(z.object({ id: recordIdSchema })),
+    input: { ...(input as object), id },
+    success: "Goods received note updated.",
+    refreshPage: false,
+    run: ({ id, ...data }) =>
+      prisma.$transaction(async (tx) => {
+        const current = await tx.goodsReceipt.findUnique({ where: { id }, select: { purchaseOrderId: true } });
+        if (!current) throw new ActionError("This goods received note no longer exists. Refresh the page.");
+        if (current.purchaseOrderId) {
+          throw new ActionError("This GRN is linked to a purchase order. Reload the page and try again.");
+        }
+        await assertProject(tx, data.projectId);
+        await assertDepartments(tx, data);
+        await tx.goodsReceiptLine.deleteMany({ where: { goodsReceiptId: id } });
+        return tx.goodsReceipt.update({
+          where: { id },
+          data: { ...manualHeader(data), lines: { createMany: { data: manualLines(data) } } },
           select: { id: true },
         });
       }, TRANSACTION_OPTIONS),

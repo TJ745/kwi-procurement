@@ -4,7 +4,9 @@ import {
   Document,
   Image,
   Page,
+  Polyline,
   StyleSheet,
+  Svg,
   Text,
   View,
 } from "@react-pdf/renderer";
@@ -118,7 +120,6 @@ const s = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  tick: { fontSize: 6.5, fontFamily: "Helvetica-Bold", lineHeight: 1 },
   table: { marginTop: 10, borderWidth: 1, borderColor: BORDER },
   row: {
     flexDirection: "row",
@@ -166,7 +167,8 @@ const s = StyleSheet.create({
 // Column widths (landscape A4 body ≈ 786pt).
 const COLS = [
   { key: "lineNo", label: "Sr No", width: 30, num: false },
-  { key: "poRef", label: "PO No", width: 66, num: false },
+  // Wide enough for revised ("PO-2026-0006-R2") and typed manual PO refs.
+  { key: "poRef", label: "PO No", width: 88, num: false },
   { key: "itemCode", label: "Item Code", width: 62, num: false },
   { key: "description", label: "Item Description", width: 0, num: false },
   { key: "department", label: "Dept", width: 70, num: false },
@@ -294,7 +296,9 @@ export function GrnPdf({ data }: { data: GrnPdfData }) {
                   <View key={method.value} style={s.option}>
                     <View style={s.box}>
                       {data.deliveredBy === method.value && (
-                        <Text style={s.tick}>X</Text>
+                        <Svg width={7} height={7} viewBox="0 0 10 10">
+                          <Polyline points="1.2,5.4 4,8.2 8.8,1.8" stroke="#171717" strokeWidth={1.8} fill="none" />
+                        </Svg>
                       )}
                     </View>
                     <Text>{method.label}</Text>

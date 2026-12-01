@@ -183,7 +183,8 @@ export async function loadSnapshot(entity: AuditEntity, id: string): Promise<Sna
         fields: {
           status: field("Status", GRN_STATUS_LABELS[r.status]),
           receiptDate: field("Date", toIsoDate(r.receiptDate)),
-          purchaseOrder: field("PO ref", r.purchaseOrder.number),
+          purchaseOrder: field("PO ref", r.purchaseOrder?.number ?? (r.poRef && `${r.poRef} (manual)`)),
+          mrRef: field("MR ref", r.mrRef),
           department: field("Ordered by", r.department.name),
           supplierName: field("From", r.supplierName),
           supplierAddress: field("Address", r.supplierAddress),

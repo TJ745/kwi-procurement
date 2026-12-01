@@ -104,7 +104,11 @@ export default async function Page({ params }: PageProps<"/grn/[id]">) {
               <Detail
                 label="PO Ref"
                 value={
-                  can("purchase_orders:view") ? (
+                  !po ? (
+                    <span className="font-mono">
+                      {grn.poRef} <span className="font-sans text-muted-foreground">(not in the system)</span>
+                    </span>
+                  ) : can("purchase_orders:view") ? (
                     <Link href={`/purchase-orders/${po.id}`} className="font-mono font-medium underline-offset-4 hover:underline">
                       {po.number}
                     </Link>
@@ -116,6 +120,9 @@ export default async function Page({ params }: PageProps<"/grn/[id]">) {
               <Detail
                 label="MR Ref"
                 value={
+                  !po ? (
+                    grn.mrRef && <span className="font-mono">{grn.mrRef}</span>
+                  ) : (
                   po.materialRequest &&
                   (can("material_requests:view") ? (
                     <Link
@@ -126,7 +133,7 @@ export default async function Page({ params }: PageProps<"/grn/[id]">) {
                     </Link>
                   ) : (
                     <span className="font-mono">{po.materialRequest.number}</span>
-                  ))
+                  )))
                 }
               />
               <Detail label="Ordered by" value={grn.department.name} />
@@ -171,7 +178,7 @@ export default async function Page({ params }: PageProps<"/grn/[id]">) {
               {grn.lines.map((line) => (
                 <tr key={line.id} className="border-b last:border-0">
                   <td className="px-2 py-2 pl-4 tabular-nums">{line.lineNo}</td>
-                  <td className="px-2 py-2 font-mono">{po.number}</td>
+                  <td className="px-2 py-2 font-mono">{po?.number ?? grn.poRef}</td>
                   <td className="px-2 py-2">{line.itemCode ?? <span className="text-muted-foreground">—</span>}</td>
                   <td className="px-2 py-2">{line.description}</td>
                   <td className="px-2 py-2">{line.department.name}</td>

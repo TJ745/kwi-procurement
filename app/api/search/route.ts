@@ -119,18 +119,19 @@ export async function GET(request: NextRequest) {
               { supplierName: q },
               { invoiceNo: q },
               { purchaseOrder: { number: q } },
+              { poRef: q },
             ],
           },
           orderBy: { createdAt: "desc" },
           take: LIMIT,
-          select: { id: true, number: true, supplierName: true, purchaseOrder: { select: { number: true } } },
+          select: { id: true, number: true, supplierName: true, poRef: true, purchaseOrder: { select: { number: true } } },
         })
         .then((rows) => ({
           label: "Goods received notes",
           results: rows.map((row) => ({
             id: row.id,
             title: row.number,
-            subtitle: `${row.supplierName} · ${row.purchaseOrder.number}`,
+            subtitle: `${row.supplierName} · ${row.purchaseOrder?.number ?? row.poRef}`,
             href: `/grn/${row.id}`,
           })),
         })),

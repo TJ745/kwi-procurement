@@ -53,8 +53,9 @@ export async function GET(_request: Request, { params }: RouteContext<"/grn/[id]
     status: GRN_STATUS_LABELS[grn.status],
     supplierName: grn.supplierName,
     supplierAddress: grn.supplierAddress,
-    mrRef: grn.purchaseOrder.materialRequest?.number ?? null,
-    poRef: grn.purchaseOrder.number,
+    // A manual GRN carries the outside PO's and MR's numbers as typed.
+    mrRef: grn.purchaseOrder ? (grn.purchaseOrder.materialRequest?.number ?? null) : grn.mrRef,
+    poRef: grn.purchaseOrder?.number ?? grn.poRef ?? "",
     orderedBy: grn.department.name,
     projectName: projectName(grn.project),
     projectCode: grn.project.code,

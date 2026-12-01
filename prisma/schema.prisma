@@ -513,9 +513,13 @@ model GoodsReceipt {
   number          String             @unique @db.Citext
   receiptDate     DateTime           @db.Date
   status          GoodsReceiptStatus @default(DRAFT)
-  purchaseOrderId String
-  purchaseOrder   PurchaseOrder      @relation(fields: [purchaseOrderId], references: [id], onDelete: Restrict)
-  // Copied from the PO when the GRN is created.
+  // Null for a manual GRN, against a PO made outside the system (e.g. in Excel).
+  purchaseOrderId String?
+  purchaseOrder   PurchaseOrder?     @relation(fields: [purchaseOrderId], references: [id], onDelete: Restrict)
+  // Manual GRNs only: the outside PO's and MR's numbers, typed in.
+  poRef           String?
+  mrRef           String?
+  // Copied from the PO when the GRN is created (chosen on a manual GRN).
   projectId       String
   project         Project            @relation(fields: [projectId], references: [id], onDelete: Restrict)
   // "Ordered by".
@@ -548,8 +552,9 @@ model GoodsReceiptLine {
   id                  String            @id @default(cuid())
   goodsReceiptId      String
   goodsReceipt        GoodsReceipt      @relation(fields: [goodsReceiptId], references: [id], onDelete: Cascade)
-  purchaseOrderLineId String
-  purchaseOrderLine   PurchaseOrderLine @relation(fields: [purchaseOrderLineId], references: [id], onDelete: Restrict)
+  // Null on a manual GRN's lines.
+  purchaseOrderLineId String?
+  purchaseOrderLine   PurchaseOrderLine? @relation(fields: [purchaseOrderLineId], references: [id], onDelete: Restrict)
   // Sr No, 1-based and contiguous.
   lineNo              Int
   itemCode            String?

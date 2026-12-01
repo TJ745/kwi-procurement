@@ -90,7 +90,7 @@ export default async function Page({ searchParams }: PageProps<"/grn">) {
                 </TableCell>
                 <TableCell className="whitespace-nowrap">{formatDate.calendarDate(grn.receiptDate)}</TableCell>
                 <TableCell className="hidden max-w-56 truncate md:table-cell">{grn.supplierName}</TableCell>
-                <TableCell className="hidden font-mono lg:table-cell">{grn.purchaseOrder.number}</TableCell>
+                <TableCell className="hidden font-mono lg:table-cell">{grn.purchaseOrder?.number ?? grn.poRef}</TableCell>
                 <TableCell className="hidden xl:table-cell">{deliveryMethodLabel(grn.deliveredBy)}</TableCell>
                 <TableCell className="hidden text-right tabular-nums sm:table-cell">{grn._count.lines}</TableCell>
                 <TableCell>

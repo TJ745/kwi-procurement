@@ -32,7 +32,7 @@ export default async function Page({ searchParams }: PageProps<"/print/grn">) {
           { header: "GRN No", cell: (row) => row.number },
           { header: "Date", cell: (row) => formatDate.calendarDate(row.receiptDate) },
           { header: "From", cell: (row) => row.supplierName },
-          { header: "PO Ref", cell: (row) => row.purchaseOrder.number },
+          { header: "PO Ref", cell: (row) => row.purchaseOrder?.number ?? row.poRef },
           { header: "Project", cell: (row) => projectLabel(row.project) },
           { header: "Delivered by", cell: (row) => deliveryMethodLabel(row.deliveredBy) },
           { header: "Items", cell: (row) => row._count.lines, align: "right" },

@@ -6,6 +6,7 @@ import type { GoodsReceiptStatus, Prisma } from "@/lib/generated/prisma/client";
 import { GRN_STATUSES, RECEIVABLE_PO_STATUSES, VOID_GRN_STATUSES, outstandingQuantity } from "@/lib/grn";
 import { type ListParams, paginate } from "@/lib/data/list-params";
 import { prisma } from "@/lib/prisma";
+import { PROJECT_LABEL_SELECT, projectLabel } from "@/lib/projects";
 import { requirePermission, requireUser } from "@/lib/session";
 
 const contains = (query: string) =>
@@ -49,6 +50,8 @@ export async function listGrns({ query, page, pageSize }: ListParams, status: Go
         { invoiceNo: contains(query) },
         { purchaseOrder: { number: contains(query) } },
         { purchaseOrder: { materialRequest: { number: contains(query) } } },
+        { poRef: contains(query) },
+        { mrRef: contains(query) },
         { project: { OR: [{ code: contains(query) }, { name: contains(query) }] } },
       ],
     }),
@@ -69,6 +72,7 @@ export async function listGrns({ query, page, pageSize }: ListParams, status: Go
           deliveredBy: true,
           project: { select: { code: true, name: true, client: true } },
           purchaseOrder: { select: { number: true } },
+          poRef: true,
           _count: { select: { lines: true } },
         },
         ...args,
@@ -101,6 +105,22 @@ export async function getGrnOptions() {
     select: { id: true, name: true },
   });
   return { departments: departments.map((d) => ({ value: d.id, label: d.name })) };
+}
+
+/** Options for a manual GRN: departments, projects and suppliers (name and address only). */
+export async function getManualGrnOptions() {
+  const { can } = await requireUser();
+  if (!can("grns:create") && !can("grns:edit")) forbidden();
+  const [departments, projects, suppliers] = await Promise.all([
+    prisma.department.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true } }),
+    prisma.project.findMany({ orderBy: { code: "asc" }, select: PROJECT_LABEL_SELECT }),
+    prisma.supplier.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true, address: true } }),
+  ]);
+  return {
+    departments: departments.map((d) => ({ value: d.id, label: d.name })),
+    projects: projects.map((p) => ({ value: p.id, label: projectLabel(p) })),
+    suppliers: suppliers.map((s) => ({ value: s.id, label: s.name, address: s.address ?? "" })),
+  };
 }
 
 export type GrnSourceLine = {

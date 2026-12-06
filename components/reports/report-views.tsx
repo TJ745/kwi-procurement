@@ -323,7 +323,16 @@ export function PoTrackerView({
     <div className="flex flex-col gap-3">
       <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
         <span className="text-muted-foreground print:text-neutral-600">
-          {data.rows.length} payment request{data.rows.length === 1 ? "" : "s"} · {data.completeCount} complete · total
+          {data.rows.length} payment request{data.rows.length === 1 ? "" : "s"} · {data.completeCount} complete
+          {data.cancelledCount > 0 && (
+            <>
+              {" · "}
+              <span className="font-medium text-red-700 dark:text-red-400 print:text-red-700">
+                {data.cancelledCount} cancelled (not in total)
+              </span>
+            </>
+          )}
+          {" · total"}
         </span>
         {data.totals.map(([currency, amount]) => (
           <span key={currency} className="font-semibold tabular-nums">{formatMoney(amount.toString(), currency)}</span>
@@ -355,7 +364,15 @@ export function PoTrackerView({
           </thead>
           <tbody>
             {data.rows.map((row, index) => (
-              <tr key={row.id}>
+              <tr
+                key={row.id}
+                // Cancelled rows are tinted red, also when printed.
+                className={
+                  row.cancelled
+                    ? "bg-red-50 text-red-900 [print-color-adjust:exact] dark:bg-red-950/40 dark:text-red-200"
+                    : undefined
+                }
+              >
                 <td className="num">{index + 1}</td>
                 <td className="whitespace-nowrap">
                   {row.purchaseOrder?.materialRequest ? (
@@ -403,7 +420,9 @@ export function PoTrackerView({
                 </td>
                 <td className="whitespace-nowrap">{date(row.invoiceSubmittedOn)}</td>
                 <td className="whitespace-nowrap">
-                  {row.complete ? (
+                  {row.cancelled ? (
+                    <span className="font-semibold text-red-700 uppercase dark:text-red-400">Cancelled</span>
+                  ) : row.complete ? (
                     <span className="font-medium text-emerald-700 dark:text-emerald-400 print:text-neutral-900">Complete</span>
                   ) : (
                     <span className="text-muted-foreground print:text-neutral-600">Not complete</span>

@@ -317,18 +317,20 @@ export async function mrsAwaitingPo(settings: AuthContext["settings"]) {
 
 // --- PO tracker -----------------------------------------------------------------
 
-export const PO_TRACKER_COMPLETION = { complete: "Complete", open: "Not complete" } as const;
+export const PO_TRACKER_COMPLETION = { complete: "Complete", open: "Not complete", cancelled: "Cancelled" } as const;
 export type PoTrackerCompletion = keyof typeof PO_TRACKER_COMPLETION;
 
 export function pickCompletion(value: string | string[] | undefined): PoTrackerCompletion | undefined {
-  return value === "complete" || value === "open" ? value : undefined;
+  return typeof value === "string" && value in PO_TRACKER_COMPLETION ? (value as PoTrackerCompletion) : undefined;
 }
 
 /**
- * One row per payment request (rejected and cancelled ones left out), with its
- * PO, MR, GRNs and Finance dates. A PO is Complete once the invoices submitted
- * to Finance cover its total; a request without a PO once its own invoice is.
- * Invoice numbers are collected from the request, its PO and the PO's GRNs.
+ * One row per payment request (rejected ones left out), with its PO, MR, GRNs
+ * and Finance dates. A PO is Complete once the invoices submitted to Finance
+ * cover its total; a request without a PO once its own invoice is. A cancelled
+ * request, or one against a cancelled PO, is listed as Cancelled and left out
+ * of the totals. Invoice numbers are collected from the request, its PO and the
+ * PO's GRNs.
  */
 export async function poTracker(
   range: DateRange,
@@ -339,7 +341,7 @@ export async function poTracker(
   const live = { notIn: [...VOID_PAYMENT_REQUEST_STATUSES] };
   const requests = await prisma.paymentRequest.findMany({
     where: {
-      status: live,
+      status: { not: "REJECTED" },
       requestDate: inRange(range),
       ...(projectId && { projectId }),
       ...(supplierId && { OR: [{ supplierId }, { purchaseOrder: { supplierId } }] }),
@@ -348,6 +350,7 @@ export async function poTracker(
     select: {
       id: true,
       number: true,
+      status: true,
       requestDate: true,
       amount: true,
       currency: true,
@@ -363,6 +366,7 @@ export async function poTracker(
         select: {
           id: true,
           number: true,
+          status: true,
           total: true,
           invoiceNo: true,
           supplierName: true,
@@ -384,7 +388,8 @@ export async function poTracker(
       const invoicedToFinance = po
         ? po.paymentRequests.filter((p) => p.invoiceSubmittedOn).reduce((sum, p) => sum.plus(p.amount), ZERO)
         : ZERO;
-      const complete = po ? invoicedToFinance.gte(po.total) : request.invoiceSubmittedOn !== null;
+      const cancelled = request.status === "CANCELLED" || po?.status === "CANCELLED";
+      const complete = !cancelled && (po ? invoicedToFinance.gte(po.total) : request.invoiceSubmittedOn !== null);
       return {
         ...request,
         supplierName: po?.supplierName ?? request.supplier?.name ?? request.inFavorOf,
@@ -399,15 +404,25 @@ export async function poTracker(
           ),
         ],
         complete,
+        cancelled,
       };
     })
-    .filter((row) => !completion || row.complete === (completion === "complete"));
+    .filter((row) => {
+      if (completion === "cancelled") return row.cancelled;
+      if (completion === "complete") return row.complete;
+      if (completion === "open") return !row.complete && !row.cancelled;
+      return true;
+    });
 
+  // Cancelled rows are listed but not counted.
   const totals = new Map<string, Prisma.Decimal>();
-  for (const row of rows) totals.set(row.currency, (totals.get(row.currency) ?? ZERO).plus(row.amount));
+  for (const row of rows) {
+    if (!row.cancelled) totals.set(row.currency, (totals.get(row.currency) ?? ZERO).plus(row.amount));
+  }
   return {
     rows,
     totals: [...totals.entries()].sort(([a], [b]) => a.localeCompare(b)),
     completeCount: rows.filter((row) => row.complete).length,
+    cancelledCount: rows.filter((row) => row.cancelled).length,
   };
 }

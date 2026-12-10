@@ -9,6 +9,7 @@ import { createDateFormatter } from "@/lib/format";
 import { type PaymentRequestStatus, Prisma } from "@/lib/generated/prisma/client";
 import { formatMoney } from "@/lib/money";
 import { PAYMENT_REQUEST_STATUS_LABELS, VOID_PAYMENT_REQUEST_STATUSES } from "@/lib/payment-request-options";
+import { fromSnapshot, type PaymentRequestDocument } from "@/lib/payment-request-revisions";
 import { loadPdfImages } from "@/lib/pdf-images";
 import { prisma } from "@/lib/prisma";
 import { getAuthContext } from "@/lib/session";
@@ -69,7 +70,7 @@ function paymentHistory(
 }
 
 /** Printable A4 PDF of a payment request, for users who can view it. */
-export async function GET(_request: Request, { params }: RouteContext<"/payment-requests/[id]/pdf">) {
+export async function GET(httpRequest: Request, { params }: RouteContext<"/payment-requests/[id]/pdf">) {
   const context = await getAuthContext();
   if (!context) return new Response("Unauthorized", { status: 401 });
   if (context.user.mustChangePassword || !context.can("payment_requests:view")) {
@@ -77,7 +78,10 @@ export async function GET(_request: Request, { params }: RouteContext<"/payment-
   }
 
   const { id } = await params;
-  const [request, images] = await Promise.all([
+  // ?revision=N prints a superseded version exactly as it was.
+  const revisionParam = new URL(httpRequest.url).searchParams.get("revision");
+  const revisionNo = revisionParam !== null && /^\d{1,4}$/.test(revisionParam) ? Number(revisionParam) : null;
+  const [live, images] = await Promise.all([
     prisma.paymentRequest.findUnique({
       where: { id },
       include: {
@@ -100,7 +104,27 @@ export async function GET(_request: Request, { params }: RouteContext<"/payment-
     }),
     loadPdfImages(),
   ]);
-  if (!request) return new Response("Not found", { status: 404 });
+  if (!live) return new Response("Not found", { status: 404 });
+
+  // The live request, or a saved earlier version of it. An earlier version is
+  // shown in the PO's instalment list with its own number and amount.
+  let request: Pick<typeof live, keyof PaymentRequestDocument> = live;
+  let purchaseOrder = live.purchaseOrder;
+  if (revisionNo !== null && revisionNo !== live.revision) {
+    const saved = await prisma.paymentRequestRevision.findUnique({
+      where: { paymentRequestId_revision: { paymentRequestId: id, revision: revisionNo } },
+      select: { snapshot: true },
+    });
+    if (!saved) return new Response("Not found", { status: 404 });
+    const version = fromSnapshot(saved.snapshot);
+    request = { ...version, purchaseOrder: live.purchaseOrder, project: version.project, createdBy: version.createdBy };
+    purchaseOrder = live.purchaseOrder && {
+      ...live.purchaseOrder,
+      paymentRequests: live.purchaseOrder.paymentRequests.map((payment) =>
+        payment.id === id ? { ...payment, number: version.number, amount: version.amount } : payment,
+      ),
+    };
+  }
 
   const { settings } = context;
   const formatDate = createDateFormatter(settings);
@@ -130,9 +154,9 @@ export async function GET(_request: Request, { params }: RouteContext<"/payment-
     amountInWords: amountInWords(request.amount, request.currency),
     invoiceNo: request.invoiceNo,
     quotationNo: request.quotationNo,
-    poRef: request.purchaseOrder?.number ?? null,
+    poRef: purchaseOrder?.number ?? null,
     note: request.note,
-    history: paymentHistory(request.id, request.purchaseOrder, formatDate),
+    history: paymentHistory(id, purchaseOrder, formatDate),
     preparedBy: request.createdBy.name,
     generatedAt: formatDate.dateTime(new Date()),
     signatories: documentSignatories(settings.signatories, "paymentRequest", request.createdBy.name),

@@ -15,8 +15,16 @@ import {
   VOID_PAYMENT_REQUEST_STATUSES,
   PAYMENT_REQUEST_STATUS_LABELS,
 } from "@/lib/payment-request-options";
+import {
+  fromSnapshot,
+  PR_DOCUMENT_INCLUDE,
+  REVISABLE_PAYMENT_REQUEST_STATUSES,
+  REVISED_FIELDS,
+  toSnapshot,
+} from "@/lib/payment-request-revisions";
 import { prisma } from "@/lib/prisma";
 import { recordIdSchema } from "@/lib/validation/master-data";
+import { revisedNumber } from "@/lib/validation/purchase-order";
 import {
   type PaymentRequestInput,
   paymentRequestFinanceSchema,
@@ -149,19 +157,45 @@ export async function createPaymentRequest(purchaseOrderId: string, input: unkno
 export async function updatePaymentRequest(id: string, input: unknown) {
   return runMutation({
     requirement: "payment_requests:edit",
-    audit: { entity: "payment_request", action: "update" },
-    schema: paymentRequestSchema.and(z.object({ id: recordIdSchema })),
+    audit: { entity: "payment_request", action: (data) => (data.revise ? "revise" : "update") },
+    schema: paymentRequestSchema.and(
+      z.object({
+        id: recordIdSchema,
+        // Save the edit as a new revision (R1, R2…), keeping the previous version.
+        revise: z.boolean().default(false),
+        revisionReason: z.string().trim().max(500, "Reason must be at most 500 characters.").default(""),
+      }),
+    ),
     input: { ...(input as object), id },
-    success: "Payment request updated.",
+    success: (data) => (data.revise ? "Saved as a new revision." : "Payment request updated."),
     refreshPage: false,
-    run: async ({ id, ...data }) => {
+    run: async ({ id, revise, revisionReason, ...data }, { user }) => {
       await assertReferences(data);
       return prisma.$transaction(async (tx) => {
-        const current = await tx.paymentRequest.findUnique({
-          where: { id },
-          select: { purchaseOrderId: true, status: true },
-        });
+        await lockPaymentRequest(tx, id);
+        const current = await tx.paymentRequest.findUnique({ where: { id }, include: PR_DOCUMENT_INCLUDE });
         if (!current) throw new ActionError("This payment request no longer exists. Refresh the page.");
+        let revision = {};
+        if (revise) {
+          if (!(REVISABLE_PAYMENT_REQUEST_STATUSES as readonly string[]).includes(current.status)) {
+            throw new ActionError(
+              `${PAYMENT_REQUEST_STATUS_LABELS[current.status]} payment requests can't be revised; save the changes directly.`,
+            );
+          }
+          // Keep the version being replaced so it can still be viewed and printed.
+          await tx.paymentRequestRevision.create({
+            data: {
+              paymentRequestId: id,
+              revision: current.revision,
+              number: current.number,
+              snapshot: toSnapshot(current),
+              reason: revisionReason || null,
+              revisedById: user.id,
+            },
+          });
+          const next = current.revision + 1;
+          revision = { revision: next, number: revisedNumber(current.number, next) };
+        }
         let currency = data.currency;
         if (current.purchaseOrderId) {
           await lockPurchaseOrder(tx, current.purchaseOrderId);
@@ -177,14 +211,64 @@ export async function updatePaymentRequest(id: string, input: unknown) {
         } else {
           assertCurrencyPrecision(data.amount, currency);
         }
-        // The PO link and the number are fixed at creation.
+        // The PO link is fixed at creation; the number only changes with a revision.
         return tx.paymentRequest.update({
           where: { id },
-          data: { ...toData(data), currency },
+          data: { ...toData(data), currency, ...revision },
           select: { id: true },
         });
       }, TRANSACTION_OPTIONS);
     },
+  });
+}
+
+/** Serialises revisions of one request (row lock until the transaction ends). */
+async function lockPaymentRequest(tx: Prisma.TransactionClient, id: string) {
+  await tx.$queryRaw`SELECT "id" FROM "payment_request" WHERE "id" = ${id} FOR UPDATE`;
+}
+
+/**
+ * Undoes a revision made by mistake: the request goes back to the previous
+ * version (number, details and amount) and that saved version is removed.
+ */
+export async function undoPaymentRequestRevision(id: string) {
+  return runMutation({
+    requirement: "payment_requests:edit",
+    audit: { entity: "payment_request", action: "undo_revision" },
+    schema: z.object({ id: recordIdSchema }),
+    input: { id },
+    success: "Revision undone. The previous version is back.",
+    run: ({ id }) =>
+      prisma.$transaction(async (tx) => {
+        await lockPaymentRequest(tx, id);
+        const current = await tx.paymentRequest.findUniqueOrThrow({
+          where: { id },
+          select: { revision: true, status: true, purchaseOrderId: true },
+        });
+        if (current.revision === 0) throw new ActionError("This payment request has no revision to undo.");
+        const saved = await tx.paymentRequestRevision.findUnique({
+          where: { paymentRequestId_revision: { paymentRequestId: id, revision: current.revision - 1 } },
+        });
+        if (!saved) throw new ActionError("The previous version could not be found.");
+        const previous = fromSnapshot(saved.snapshot);
+
+        // The restored amount must still fit within the PO's balance.
+        if (current.purchaseOrderId && !isVoid(current.status)) {
+          await lockPurchaseOrder(tx, current.purchaseOrderId);
+          await assertWithinBalance(tx, current.purchaseOrderId, previous.amount, id);
+        }
+
+        const data: Record<string, unknown> = {};
+        for (const field of REVISED_FIELDS) {
+          if (field in previous) data[field] = previous[field];
+        }
+        await tx.paymentRequestRevision.delete({ where: { id: saved.id } });
+        return tx.paymentRequest.update({
+          where: { id },
+          data: data as Prisma.PaymentRequestUncheckedUpdateInput,
+          select: { id: true },
+        });
+      }, TRANSACTION_OPTIONS),
   });
 }
 

@@ -71,6 +71,10 @@ export async function getPaymentRequest(id: string) {
       project: { select: { id: true, code: true, name: true, client: true } },
       purchaseOrder: { select: { id: true, number: true, total: true, currency: true } },
       createdBy: { select: { name: true } },
+      revisions: {
+        orderBy: { revision: "desc" },
+        select: { revision: true, number: true, reason: true, revisedAt: true, revisedBy: { select: { name: true } } },
+      },
     },
   });
 }

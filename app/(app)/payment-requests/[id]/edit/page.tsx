@@ -11,8 +11,15 @@ import {
   getPurchaseOrderBalance,
 } from "@/lib/data/payment-requests";
 import { toIsoDate } from "@/lib/format";
-import type { PaymentItemKey, PaymentPriorityValue, PaymentTypeValue } from "@/lib/payment-request-options";
+import {
+  PAYMENT_REQUEST_STATUS_LABELS,
+  type PaymentItemKey,
+  type PaymentPriorityValue,
+  type PaymentTypeValue,
+} from "@/lib/payment-request-options";
+import { REVISABLE_PAYMENT_REQUEST_STATUSES } from "@/lib/payment-request-revisions";
 import { requirePermission } from "@/lib/session";
+import { revisedNumber } from "@/lib/validation/purchase-order";
 
 export const metadata: Metadata = { title: "Edit payment request" };
 
@@ -37,6 +44,14 @@ export default async function Page({ params }: PageProps<"/payment-requests/[id]
         number={request.number}
         purchaseOrder={balance ?? undefined}
         dateFormat={settings.dateFormat}
+        revision={
+          (REVISABLE_PAYMENT_REQUEST_STATUSES as readonly string[]).includes(request.status)
+            ? {
+                nextNumber: revisedNumber(request.number, request.revision + 1),
+                statusLabel: PAYMENT_REQUEST_STATUS_LABELS[request.status],
+              }
+            : undefined
+        }
         cancelHref={`/payment-requests/${request.id}`}
         defaultValues={{
           requestDate: toIsoDate(request.requestDate),

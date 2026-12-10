@@ -3,6 +3,7 @@
 import { Loader2 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { useState } from "react";
 import { Controller, useWatch } from "react-hook-form";
 
 import { ChoiceField } from "@/components/forms/choice-field";
@@ -21,6 +22,7 @@ import {
 } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
 import type { ActionResult } from "@/lib/action-result";
 import { amountInWords } from "@/lib/amount-in-words";
 import type { PurchaseOrderBalance } from "@/lib/data/payment-requests";
@@ -37,8 +39,10 @@ import { type PaymentRequestInput, paymentRequestSchema } from "@/lib/validation
 
 type Option = { value: string; label: string };
 
+type RevisionInput = { revise: boolean; revisionReason: string };
+
 type PaymentRequestFormProps = {
-  action: (input: PaymentRequestInput) => Promise<ActionResult>;
+  action: (input: PaymentRequestInput & Partial<RevisionInput>) => Promise<ActionResult>;
   defaultValues: PaymentRequestInput;
   options: { projects: Option[]; suppliers: Option[]; currencies: Option[] };
   number?: string;
@@ -47,6 +51,8 @@ type PaymentRequestFormProps = {
   purchaseOrder?: PurchaseOrderBalance;
   cancelHref: string;
   dateFormat: string;
+  /** Offered when editing an approved or paid request: the number the next revision gets. */
+  revision?: { nextNumber: string; statusLabel: string };
 };
 
 export function PaymentRequestForm({
@@ -58,12 +64,16 @@ export function PaymentRequestForm({
   purchaseOrder,
   cancelHref,
   dateFormat,
+  revision,
 }: PaymentRequestFormProps) {
   const router = useRouter();
+  // Unticked by default: a revision is only made when the user ticks it.
+  const [asRevision, setAsRevision] = useState(false);
+  const [revisionReason, setRevisionReason] = useState("");
   const { form, onSubmit } = useActionForm({
     schema: paymentRequestSchema,
     defaultValues,
-    action,
+    action: (values) => (revision ? action({ ...values, revise: asRevision, revisionReason }) : action(values)),
     onSuccess: (result) => {
       // Pages stay mounted in the background between visits; start clean.
       form.reset();
@@ -210,6 +220,38 @@ export function PaymentRequestForm({
           </FieldGroup>
         </CardContent>
       </Card>
+
+      {revision && (
+        <Card>
+          <CardHeader>
+            <CardTitle>Revision</CardTitle>
+            <CardDescription>
+              This request is {revision.statusLabel.toLowerCase()}. Changes are saved to the current version ({number}).
+              Tick below to save them as revision {revision.nextNumber} instead: the current version is kept so it can
+              still be viewed and printed.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="flex flex-col gap-4">
+            <Field orientation="horizontal">
+              <Checkbox id="pr-revise" checked={asRevision} onCheckedChange={(checked) => setAsRevision(checked === true)} />
+              <FieldLabel htmlFor="pr-revise">Save as revision {revision.nextNumber}</FieldLabel>
+            </Field>
+            {asRevision && (
+              <Field>
+                <FieldLabel htmlFor="pr-revision-reason">Reason for revision</FieldLabel>
+                <Input
+                  id="pr-revision-reason"
+                  value={revisionReason}
+                  onChange={(event) => setRevisionReason(event.target.value)}
+                  maxLength={500}
+                  autoComplete="off"
+                  placeholder="e.g. Amount changed as per the supplier's revised invoice"
+                />
+              </Field>
+            )}
+          </CardContent>
+        </Card>
+      )}
 
       <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
         <Link href={cancelHref} className={buttonVariants({ variant: "outline" })}>

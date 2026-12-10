@@ -1,16 +1,18 @@
-import { ArrowLeft, Pencil, Printer } from "lucide-react";
+import { ArrowLeft, FileText, Pencil, Printer } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { DeleteButton } from "@/components/master-data/delete-button";
 import { FinancePanel } from "@/components/payment-requests/finance-panel";
+import { UndoRevisionButton } from "@/components/purchase-orders/undo-revision-button";
 import { StatusBadge } from "@/components/status/status-badge";
 import { StatusMenu } from "@/components/status/status-menu";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import {
   Card,
+  CardAction,
   CardContent,
   CardDescription,
   CardHeader,
@@ -20,6 +22,7 @@ import {
   deletePaymentRequestFromDetail,
   setPaymentRequestFinance,
   setPaymentRequestStatus,
+  undoPaymentRequestRevision,
 } from "@/lib/actions/payment-requests";
 import { amountInWords } from "@/lib/amount-in-words";
 import { getPaymentRequest } from "@/lib/data/payment-requests";
@@ -34,6 +37,7 @@ import {
   paymentTypeLabel,
   priorityLabel,
 } from "@/lib/payment-request-options";
+import { REVISABLE_PAYMENT_REQUEST_STATUSES } from "@/lib/payment-request-revisions";
 import { requirePermission } from "@/lib/session";
 import { projectLabel } from "@/lib/projects";
 
@@ -56,6 +60,7 @@ export default async function Page({ params }: PageProps<"/payment-requests/[id]
   const request = await getPaymentRequest(id);
   if (!request) notFound();
   const locked = LOCKED_PAYMENT_REQUEST_STATUSES.includes(request.status);
+  const revisable = (REVISABLE_PAYMENT_REQUEST_STATUSES as readonly string[]).includes(request.status);
   const ticked = new Set(request.items);
 
   return (
@@ -102,7 +107,7 @@ export default async function Page({ params }: PageProps<"/payment-requests/[id]
           {can("payment_requests:edit") && (
             <Link href={`/payment-requests/${request.id}/edit`} className={buttonVariants({ variant: "outline" })}>
               <Pencil />
-              Edit
+              {revisable ? "Edit / Revise" : "Edit"}
             </Link>
           )}
           {can("payment_requests:delete") && !locked && (
@@ -221,6 +226,53 @@ export default async function Page({ params }: PageProps<"/payment-requests/[id]
           )}
         </div>
       </div>
+
+      {request.revisions.length > 0 && (
+        <Card>
+          <CardHeader>
+            <CardTitle>Revisions</CardTitle>
+            <CardDescription>
+              Current version: <span className="font-mono">{request.number}</span>. Earlier versions are kept exactly as
+              they were.
+            </CardDescription>
+            {can("payment_requests:edit") && request.revisions[0] && (
+              <CardAction>
+                <UndoRevisionButton
+                  currentNumber={request.number}
+                  previousNumber={request.revisions[0].number}
+                  action={undoPaymentRequestRevision.bind(null, request.id)}
+                  subject="The payment request"
+                  restores="its details, amount and note"
+                />
+              </CardAction>
+            )}
+          </CardHeader>
+          <CardContent>
+            <ul className="flex flex-col divide-y">
+              {request.revisions.map((revision) => (
+                <li key={revision.revision} className="flex flex-wrap items-center justify-between gap-3 py-2.5">
+                  <div className="flex flex-col gap-0.5">
+                    <span className="font-mono text-sm font-medium">{revision.number}</span>
+                    <span className="text-xs text-muted-foreground">
+                      Revised by {revision.revisedBy.name} on {formatDate.dateTime(revision.revisedAt)}
+                      {revision.reason && ` · ${revision.reason}`}
+                    </span>
+                  </div>
+                  <a
+                    href={`/payment-requests/${request.id}/pdf?revision=${revision.revision}`}
+                    target="_blank"
+                    rel="noopener"
+                    className={buttonVariants({ variant: "outline", size: "sm" })}
+                  >
+                    <FileText />
+                    PDF
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </CardContent>
+        </Card>
+      )}
     </div>
   );
 }

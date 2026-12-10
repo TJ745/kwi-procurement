@@ -36,6 +36,7 @@ model User {
   paymentRequests    PaymentRequest[]
   goodsReceipts      GoodsReceipt[]
   poRevisions        PurchaseOrderRevision[]
+  prRevisions        PaymentRequestRevision[]
   notifications      Notification[]
 
   @@index([roleId])
@@ -478,6 +479,9 @@ model PaymentRequest {
   trackerRemarks     String?
   // Printed under "Note:-" on the PDF.
   note            String?
+  // 0 for the original; each revision adds 1 and renumbers it (PR-2026-0001-R1).
+  revision        Int                  @default(0)
+  revisions       PaymentRequestRevision[]
   createdById     String
   createdBy       User                 @relation(fields: [createdById], references: [id], onDelete: Restrict)
   createdAt       DateTime             @default(now())
@@ -490,6 +494,27 @@ model PaymentRequest {
   @@index([status])
   @@index([requestDate])
   @@map("payment_request")
+}
+
+// Earlier versions of a payment request, kept when it is revised.
+model PaymentRequestRevision {
+  id               String         @id @default(cuid())
+  paymentRequestId String
+  paymentRequest   PaymentRequest @relation(fields: [paymentRequestId], references: [id], onDelete: Cascade)
+  // The version stored here (0 = the original request) and its number at the time.
+  revision         Int
+  number           String
+  // The request as it was (see lib/payment-request-revisions.ts).
+  snapshot         Json
+  // Why it was revised, and who revised it when.
+  reason           String?
+  revisedById      String
+  revisedBy        User           @relation(fields: [revisedById], references: [id], onDelete: Restrict)
+  revisedAt        DateTime       @default(now())
+
+  @@unique([paymentRequestId, revision])
+  @@index([revisedById])
+  @@map("payment_request_revision")
 }
 
 enum GoodsReceiptStatus {

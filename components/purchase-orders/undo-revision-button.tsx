@@ -24,10 +24,20 @@ type UndoRevisionButtonProps = {
   /** The number it goes back to, e.g. "PO-2026-0006-R1". */
   previousNumber: string;
   action: () => Promise<ActionResult>;
+  /** What goes back, e.g. "The order" (default) or "The payment request". */
+  subject?: string;
+  /** What is restored, e.g. "its details, items, totals and terms" (default). */
+  restores?: string;
 };
 
-/** Confirms, then puts the order back to its previous version. */
-export function UndoRevisionButton({ currentNumber, previousNumber, action }: UndoRevisionButtonProps) {
+/** Confirms, then puts the document back to its previous version. */
+export function UndoRevisionButton({
+  currentNumber,
+  previousNumber,
+  action,
+  subject = "The order",
+  restores = "its details, items, totals and terms",
+}: UndoRevisionButtonProps) {
   const [open, setOpen] = useState(false);
   const [isPending, startTransition] = useTransition();
 
@@ -59,10 +69,9 @@ export function UndoRevisionButton({ currentNumber, previousNumber, action }: Un
         <AlertDialogHeader>
           <AlertDialogTitle>Undo revision {currentNumber}?</AlertDialogTitle>
           <AlertDialogDescription>
-            The order goes back to{" "}
-            <span className="font-medium text-foreground">{previousNumber}</span> exactly as it was: its details,
-            items, totals and terms. The changes made in {currentNumber} are discarded. Use this only for a revision
-            made by mistake.
+            {subject} goes back to <span className="font-medium text-foreground">{previousNumber}</span> exactly as it
+            was: {restores}. The changes made in {currentNumber} are discarded. Use this only for a revision made by
+            mistake.
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>

@@ -82,6 +82,9 @@ export type PurchaseOrderPdfData = {
 const BORDER = "#d4d4d4";
 const MUTED = "#525252";
 
+// paddingTop + minHeight of the signature row below.
+const SIGNATURES_HEIGHT = 16 + 120;
+
 const s = StyleSheet.create({
   page: {
     paddingTop: 32,
@@ -196,14 +199,25 @@ const s = StyleSheet.create({
     flexDirection: "row",
     gap: 14,
     marginTop: "auto",
-    paddingTop: 24,
+    paddingTop: 16,
   },
   signBox: {
     flex: 1,
     borderWidth: 1,
     borderColor: BORDER,
     padding: 8,
-    minHeight: 150,
+    minHeight: 120,
+  },
+  // Shown at the top of page 2 onwards so a continuation page names its document.
+  continued: {
+    position: "absolute",
+    top: 14,
+    left: 32,
+    right: 32,
+    flexDirection: "row",
+    justifyContent: "space-between",
+    fontSize: 7.5,
+    color: MUTED,
   },
   signTitle: { fontFamily: "Helvetica-Bold", fontSize: 10 },
   signLine: {
@@ -212,7 +226,12 @@ const s = StyleSheet.create({
     fontSize: 7.5,
   },
   // "Signature" above the line, "Date" below it on the left.
-  signRule: { borderTopWidth: 1, borderTopColor: "#737373", marginTop: 1, marginBottom: 3 },
+  signRule: {
+    borderTopWidth: 1,
+    borderTopColor: "#737373",
+    marginTop: 1,
+    marginBottom: 3,
+  },
   footer: {
     position: "absolute",
     bottom: 22,
@@ -241,7 +260,9 @@ function KV({
   return (
     <View style={s.kv}>
       <Text style={s.kvLabel}>{label}</Text>
-      <Text style={[s.kvValue, strong ? s.bold : {}, large ? { fontSize: 10 } : {}]}>
+      <Text
+        style={[s.kvValue, strong ? s.bold : {}, large ? { fontSize: 10 } : {}]}
+      >
         {value || "—"}
       </Text>
     </View>
@@ -277,7 +298,9 @@ function SignatureBox({ signatory }: { signatory: Signatory }) {
   return (
     <View style={s.signBox} wrap={false}>
       <Text style={s.signTitle}>{signatory.title || " "}</Text>
-      {signatory.position && <Text style={[s.muted, { marginTop: 3 }]}>{signatory.position}</Text>}
+      {signatory.position && (
+        <Text style={[s.muted, { marginTop: 3 }]}>{signatory.position}</Text>
+      )}
       {signatory.name && <Text style={{ marginTop: 2 }}>{signatory.name}</Text>}
       <View style={s.signLine}>
         <Text>Signature</Text>
@@ -312,6 +335,21 @@ export function PurchaseOrderPdf({ data }: { data: PurchaseOrderPdfData }) {
         size="A4"
         style={[s.page, footer ? { paddingBottom: footer.padding } : {}]}
       >
+        <View style={s.continued} fixed>
+          <Text
+            render={({ pageNumber }) =>
+              pageNumber > 1
+                ? `PURCHASE ORDER ${data.number} (continued)`
+                : ""
+            }
+          />
+          <Text
+            render={({ pageNumber }) =>
+              pageNumber > 1 ? (supplier.name ?? "") : ""
+            }
+          />
+        </View>
+
         <View style={s.header}>
           <View style={s.company}>
             {/* eslint-disable-next-line jsx-a11y/alt-text -- react-pdf Image, not an HTML img */}
@@ -332,7 +370,10 @@ export function PurchaseOrderPdf({ data }: { data: PurchaseOrderPdfData }) {
             <Text style={[s.bold, { fontSize: 11, marginTop: 4 }]}>
               {data.number}
             </Text>
-            <Text style={[s.muted, { marginTop: 2 }]}>Date: {data.date}</Text>          </View>
+            <Text style={[s.muted, { marginTop: 2 }]}>
+              Date: {data.date}
+            </Text>{" "}
+          </View>
         </View>
 
         <View style={s.panels}>
@@ -348,9 +389,13 @@ export function PurchaseOrderPdf({ data }: { data: PurchaseOrderPdfData }) {
             {/* One row, so the panel keeps its height. */}
             <View style={s.kv}>
               <Text style={s.kvLabel}>Quotation ref</Text>
-              <Text style={[s.kvValue, s.bold]}>{supplier.quotationRef || "—"}</Text>
+              <Text style={[s.kvValue, s.bold]}>
+                {supplier.quotationRef || "—"}
+              </Text>
               <Text style={[s.muted, { width: 52 }]}>Invoice No</Text>
-              <Text style={[s.kvValue, s.bold]}>{supplier.invoiceNo || "—"}</Text>
+              <Text style={[s.kvValue, s.bold]}>
+                {supplier.invoiceNo || "—"}
+              </Text>
             </View>
           </View>
           <View style={s.panel}>
@@ -368,8 +413,9 @@ export function PurchaseOrderPdf({ data }: { data: PurchaseOrderPdfData }) {
         <Text style={s.intro}>
           With reference to above mentioned subject & your above Quotation Ref{" "}
           <Text style={s.bold}>{supplier.quotationRef || "—"}</Text>, Dated{" "}
-          <Text style={s.bold}>{supplier.quotationDate || "—"}</Text>, we hereby confirmed the
-          order for the <Text style={s.bold}>{order.subject}</Text> as follows:
+          <Text style={s.bold}>{supplier.quotationDate || "—"}</Text>, we hereby
+          confirmed the order for the{" "}
+          <Text style={s.bold}>{order.subject}</Text> as follows:
         </Text>
 
         <View style={s.table}>
@@ -393,7 +439,9 @@ export function PurchaseOrderPdf({ data }: { data: PurchaseOrderPdfData }) {
           ))}
         </View>
 
-        <View style={s.summary}>
+        {/* If the signature boxes would not fit after the totals, move the
+            totals with them, so the last page is never only signatures. */}
+        <View style={s.summary} minPresenceAhead={SIGNATURES_HEIGHT}>
           {data.terms && (
             <View style={s.terms}>
               <Text style={s.panelTitle}>Terms & Conditions</Text>

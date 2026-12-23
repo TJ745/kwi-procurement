@@ -71,6 +71,8 @@ export type PurchaseOrderPdfData = {
     vatRate: string;
     vatAmount: string;
     total: string;
+    /** Grand total in words, so a line added by hand no longer matches. */
+    totalInWords: string;
   };
   terms: string | null;
   preparedBy: string;
@@ -84,6 +86,8 @@ const MUTED = "#525252";
 
 // paddingTop + minHeight of the signature row below.
 const SIGNATURES_HEIGHT = 16 + 120;
+// Margin + one line of the "Grand total in words" strip.
+const WORDS_HEIGHT = 8 + 20;
 
 const s = StyleSheet.create({
   page: {
@@ -194,11 +198,26 @@ const s = StyleSheet.create({
   },
   terms: { flex: 1, borderWidth: 1, borderColor: BORDER },
   termsBody: { padding: 6, lineHeight: 0.7 },
-  // marginTop "auto" pushes the boxes to the bottom of the last page, just above the footer.
+  // Closes the item table, so nothing can be added under the last line.
+  endRow: {
+    paddingVertical: 4,
+    textAlign: "center",
+    fontFamily: "Helvetica-Oblique",
+    color: MUTED,
+    fontSize: 7.5,
+  },
+  words: {
+    flexDirection: "row",
+    marginTop: 8,
+    borderWidth: 1,
+    borderColor: BORDER,
+    paddingVertical: 4,
+    paddingHorizontal: 6,
+  },
+  // Directly under the totals on multi-page POs; pinned to the bottom on one-page POs.
   signatures: {
     flexDirection: "row",
     gap: 14,
-    marginTop: "auto",
     paddingTop: 16,
   },
   signBox: {
@@ -207,17 +226,6 @@ const s = StyleSheet.create({
     borderColor: BORDER,
     padding: 8,
     minHeight: 120,
-  },
-  // Shown at the top of page 2 onwards so a continuation page names its document.
-  continued: {
-    position: "absolute",
-    top: 14,
-    left: 32,
-    right: 32,
-    flexDirection: "row",
-    justifyContent: "space-between",
-    fontSize: 7.5,
-    color: MUTED,
   },
   signTitle: { fontFamily: "Helvetica-Bold", fontSize: 10 },
   signLine: {
@@ -311,7 +319,17 @@ function SignatureBox({ signatory }: { signatory: Signatory }) {
   );
 }
 
-export function PurchaseOrderPdf({ data }: { data: PurchaseOrderPdfData }) {
+export function PurchaseOrderPdf({
+  data,
+  pinSignatures = false,
+}: {
+  data: PurchaseOrderPdfData;
+  /**
+   * Push the signature boxes to the bottom of the page. The route sets this
+   * only when the PO fits on one page; on longer POs they follow the totals.
+   */
+  pinSignatures?: boolean;
+}) {
   const { company, supplier, order, totals } = data;
   const footer = pdfFooterLayout(company.footer, {
     pageWidth: A4_WIDTH.portrait,
@@ -335,22 +353,8 @@ export function PurchaseOrderPdf({ data }: { data: PurchaseOrderPdfData }) {
         size="A4"
         style={[s.page, footer ? { paddingBottom: footer.padding } : {}]}
       >
-        <View style={s.continued} fixed>
-          <Text
-            render={({ pageNumber }) =>
-              pageNumber > 1
-                ? `PURCHASE ORDER ${data.number} (continued)`
-                : ""
-            }
-          />
-          <Text
-            render={({ pageNumber }) =>
-              pageNumber > 1 ? (supplier.name ?? "") : ""
-            }
-          />
-        </View>
-
-        <View style={s.header}>
+        {/* Repeated on every page, so each page names its document. */}
+        <View style={s.header} fixed>
           <View style={s.company}>
             {/* eslint-disable-next-line jsx-a11y/alt-text -- react-pdf Image, not an HTML img */}
             {company.logo && <Image style={s.logo} src={company.logo} />}
@@ -386,17 +390,8 @@ export function PurchaseOrderPdf({ data }: { data: PurchaseOrderPdfData }) {
             <KV label="Email" value={supplier.email} />
             <KV label="Tel" value={supplier.telephone} />
             <KV label="VAT number" value={supplier.vat} />
-            {/* One row, so the panel keeps its height. */}
-            <View style={s.kv}>
-              <Text style={s.kvLabel}>Quotation ref</Text>
-              <Text style={[s.kvValue, s.bold]}>
-                {supplier.quotationRef || "—"}
-              </Text>
-              <Text style={[s.muted, { width: 52 }]}>Invoice No</Text>
-              <Text style={[s.kvValue, s.bold]}>
-                {supplier.invoiceNo || "—"}
-              </Text>
-            </View>
+            <KV label="Quotation ref" value={supplier.quotationRef} strong />
+            <KV label="Invoice No" value={supplier.invoiceNo} strong />
           </View>
           <View style={s.panel}>
             <Text style={s.panelTitle}>Purchase order data</Text>
@@ -437,11 +432,16 @@ export function PurchaseOrderPdf({ data }: { data: PurchaseOrderPdfData }) {
               <Text style={[s.td, s.cTotal, s.bold]}>{line.total}</Text>
             </View>
           ))}
+          <Text style={s.endRow} wrap={false}>
+            *** {data.lines.length} {data.lines.length === 1 ? "item" : "items"}{" "}
+            · nothing follows ***
+          </Text>
         </View>
 
-        {/* If the signature boxes would not fit after the totals, move the
-            totals with them, so the last page is never only signatures. */}
-        <View style={s.summary} minPresenceAhead={SIGNATURES_HEIGHT}>
+        {/* If the amount in words and the signature boxes would not fit after
+            the totals, move the totals with them, so the last page is never
+            only signatures. */}
+        <View style={s.summary} minPresenceAhead={WORDS_HEIGHT + SIGNATURES_HEIGHT}>
           {data.terms && (
             <View style={s.terms}>
               <Text style={s.panelTitle}>Terms & Conditions</Text>
@@ -472,7 +472,17 @@ export function PurchaseOrderPdf({ data }: { data: PurchaseOrderPdfData }) {
           </View>
         </View>
 
-        <View style={s.signatures} wrap={false}>
+        <View style={s.words} wrap={false}>
+          <Text style={[s.muted, { width: 120 }]}>
+            Grand total in words ({data.currency})
+          </Text>
+          <Text style={[s.bold, { flex: 1 }]}>{totals.totalInWords}</Text>
+        </View>
+
+        <View
+          style={[s.signatures, pinSignatures ? { marginTop: "auto" } : {}]}
+          wrap={false}
+        >
           {data.signatories.map((signatory, index) => (
             <SignatureBox key={index} signatory={signatory} />
           ))}

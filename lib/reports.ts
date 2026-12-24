@@ -339,6 +339,7 @@ const TRACKER_PO_SELECT = {
   number: true,
   status: true,
   total: true,
+  currency: true,
   invoiceNo: true,
   supplierName: true,
   notes: true,
@@ -416,7 +417,6 @@ export async function poTracker(
     select: {
       ...TRACKER_PO_SELECT,
       orderDate: true,
-      currency: true,
       project: { select: { code: true, name: true, client: true } },
     },
   });
@@ -488,9 +488,21 @@ export async function poTracker(
   for (const row of rows) {
     if (!row.cancelled && row.amount) totals.set(row.currency, (totals.get(row.currency) ?? ZERO).plus(row.amount));
   }
+  // Each listed PO counted once, even when several payment requests are raised against it.
+  const poTotals = new Map<string, Prisma.Decimal>();
+  const countedPos = new Set<string>();
+  for (const row of rows) {
+    const po = row.purchaseOrder;
+    // A cancelled PO is left out; a live PO still counts when one of its requests was cancelled.
+    if (!po || po.status === "CANCELLED" || countedPos.has(po.id)) continue;
+    countedPos.add(po.id);
+    poTotals.set(po.currency, (poTotals.get(po.currency) ?? ZERO).plus(po.total));
+  }
   return {
     rows,
     totals: [...totals.entries()].sort(([a], [b]) => a.localeCompare(b)),
+    poTotals: [...poTotals.entries()].sort(([a], [b]) => a.localeCompare(b)),
+    poCount: countedPos.size,
     requestCount: rows.filter((row) => row.paymentRequest).length,
     withoutPrCount: rows.filter((row) => !row.paymentRequest).length,
     completeCount: rows.filter((row) => row.complete).length,

@@ -342,11 +342,25 @@ export function PoTrackerView({
               </span>
             </>
           )}
-          {" · total"}
         </span>
-        {data.totals.map(([currency, amount]) => (
-          <span key={currency} className="font-semibold tabular-nums">{formatMoney(amount.toString(), currency)}</span>
-        ))}
+        {data.poTotals.length > 0 && (
+          <span className="flex flex-wrap gap-x-2">
+            <span className="text-muted-foreground print:text-neutral-600">
+              PO total ({data.poCount} PO{data.poCount === 1 ? "" : "s"}, each counted once)
+            </span>
+            {data.poTotals.map(([currency, amount]) => (
+              <span key={currency} className="font-semibold tabular-nums">{formatMoney(amount.toString(), currency)}</span>
+            ))}
+          </span>
+        )}
+        {data.totals.length > 0 && (
+          <span className="flex flex-wrap gap-x-2">
+            <span className="text-muted-foreground print:text-neutral-600">PR total</span>
+            {data.totals.map(([currency, amount]) => (
+              <span key={currency} className="font-semibold tabular-nums">{formatMoney(amount.toString(), currency)}</span>
+            ))}
+          </span>
+        )}
       </div>
       <div className="overflow-x-auto print:overflow-visible">
         <table className="report-table min-w-[110rem] print:min-w-0 print:text-[9px]">
@@ -355,6 +369,7 @@ export function PoTrackerView({
               <th className="num">Sr No</th>
               <th>Material Request</th>
               <th>Purchase Order</th>
+              <th className="num">PO Amount</th>
               <th>Payment Request</th>
               <th className="num">PR Amount</th>
               <th>PR Date</th>
@@ -401,6 +416,9 @@ export function PoTrackerView({
                   ) : (
                     "—"
                   )}
+                </td>
+                <td className="num whitespace-nowrap">
+                  {row.purchaseOrder ? formatMoney(row.purchaseOrder.total.toString(), row.purchaseOrder.currency) : "—"}
                 </td>
                 <td className="whitespace-nowrap">
                   {row.paymentRequest ? (

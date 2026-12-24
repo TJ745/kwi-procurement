@@ -64,6 +64,7 @@ export default async function Page({ params }: PageProps<"/purchase-orders/[id]/
           discount: order.discount.toString(),
           vatRate: order.vatRate.toString(),
           terms: order.terms ?? "",
+          notes: order.notes ?? "",
           lines: order.lines.map((line) => ({
             name: line.name,
             unit: line.unit,

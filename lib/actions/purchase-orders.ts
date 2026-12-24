@@ -81,6 +81,7 @@ function toData(input: PurchaseOrderInput) {
     vatAmount: totals.vatAmount,
     total: totals.total,
     terms: orNull(input.terms),
+    notes: orNull(input.notes),
   };
   const lines = input.lines.map(
     (line, index): Omit<Prisma.PurchaseOrderLineCreateManyInput, "purchaseOrderId"> => ({

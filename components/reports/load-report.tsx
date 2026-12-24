@@ -20,6 +20,8 @@ import {
   pendingDeliveries,
   pickCompletion,
   pickId,
+  pickTrackerPr,
+  PO_TRACKER_PR,
   poTracker,
   projectMaterials,
   reportFilterOptions,
@@ -58,7 +60,8 @@ export async function loadReport(
     case "po-tracker": {
       const options = await reportFilterOptions();
       const completion = pickCompletion(searchParams.po);
-      const data = await poTracker(range, { projectId, supplierId, completion });
+      const pr = pickTrackerPr(searchParams.pr);
+      const data = await poTracker(range, { projectId, supplierId, completion, pr });
       const supplier = options.suppliers.find((s) => s.value === supplierId);
       const project = options.projects.find((p) => p.value === projectId);
       return {
@@ -75,6 +78,13 @@ export async function loadReport(
                 options: Object.entries(PO_TRACKER_COMPLETION).map(([value, label]) => ({ value, label })),
                 value: completion,
               },
+              {
+                name: "pr",
+                label: "Payment request",
+                allLabel: "All",
+                options: Object.entries(PO_TRACKER_PR).map(([value, label]) => ({ value, label })),
+                value: pr,
+              },
             ]}
           />
         ),
@@ -82,10 +92,11 @@ export async function loadReport(
           supplier ? `Supplier: ${supplier.label}` : "All suppliers",
           project ? `Project: ${project.label}` : "All projects",
           completion ? `PO status: ${PO_TRACKER_COMPLETION[completion]}` : "",
+          pr ? PO_TRACKER_PR[pr] : "",
           `Period: ${rangeLabel}`,
         ].filter(Boolean),
         body: <PoTrackerView data={data} {...common} />,
-        query: query({ supplier: supplierId, project: projectId, po: completion, from: range.from, to: range.to }),
+        query: query({ supplier: supplierId, project: projectId, po: completion, pr, from: range.from, to: range.to }),
       };
     }
     case "supplier-statement": {

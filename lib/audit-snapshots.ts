@@ -144,6 +144,7 @@ export async function loadSnapshot(entity: AuditEntity, id: string): Promise<Sna
           vatRate: field("VAT %", `${r.vatRate.toString()}%`),
           total: field("Grand total", m(r.total)),
           terms: field("Terms & Conditions", r.terms && clip(r.terms)),
+          notes: field("Notes", r.notes && clip(r.notes)),
         },
       };
     }

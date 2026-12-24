@@ -97,6 +97,8 @@ export const purchaseOrderSchema = z
       .regex(/^\d{1,3}(\.\d{1,2})?$/, "Enter a VAT % with up to 2 decimals.")
       .refine((value) => Number(value) <= 100, "VAT % cannot exceed 100."),
     terms: text("Terms & Conditions", 10_000),
+    // Internal only; never printed.
+    notes: text("Notes", 2000),
     lines: z
       .array(purchaseOrderLineSchema)
       .min(1, "Add at least one item line.")

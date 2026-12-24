@@ -70,6 +70,7 @@ export default async function Page({ searchParams }: PageProps<"/purchase-orders
     discount: "0",
     vatRate: settings.defaultVatRate.toString(),
     terms: settings.purchaseOrderTerms ?? "",
+    notes: "",
     lines: source
       ? source.lines.map((line) => ({
           name: line.name,

@@ -276,7 +276,34 @@ export function PurchaseOrderForm({
           </CardContent>
         </Card>
 
-        <Card>
+        <Card className="lg:col-start-1">
+          <CardHeader>
+            <CardTitle>Notes</CardTitle>
+            <CardDescription>For internal use only: shown here and in the PO Tracker, never printed on the PDF.</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <Controller
+              control={control}
+              name="notes"
+              render={({ field, fieldState }) => (
+                <Field data-invalid={fieldState.invalid}>
+                  <FieldLabel htmlFor="field-notes" className="sr-only">
+                    Notes
+                  </FieldLabel>
+                  <textarea
+                    {...field}
+                    id="field-notes"
+                    rows={4}
+                    className="min-h-24 w-full rounded-lg border border-input bg-transparent px-2.5 py-2 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
+                  />
+                  {fieldState.error && <p className="text-sm text-destructive">{fieldState.error.message}</p>}
+                </Field>
+              )}
+            />
+          </CardContent>
+        </Card>
+
+        <Card className="lg:col-start-2 lg:row-span-2 lg:row-start-1">
           <CardHeader>
             <CardTitle>Totals</CardTitle>
           </CardHeader>

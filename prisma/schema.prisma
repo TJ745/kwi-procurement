@@ -368,6 +368,8 @@ model PurchaseOrder {
   vatAmount             Decimal                 @db.Decimal(18, 3)
   total                 Decimal                 @db.Decimal(18, 3)
   terms                 String?
+  // Internal notes: shown in the app and the PO Tracker, never on the PDF.
+  notes                 String?
   createdById           String
   createdBy             User                    @relation(fields: [createdById], references: [id], onDelete: Restrict)
   lines                 PurchaseOrderLine[]

@@ -324,22 +324,54 @@ export function pickCompletion(value: string | string[] | undefined): PoTrackerC
   return typeof value === "string" && value in PO_TRACKER_COMPLETION ? (value as PoTrackerCompletion) : undefined;
 }
 
+export const PO_TRACKER_PR = { with: "With payment request", without: "Without payment request" } as const;
+export type PoTrackerPr = keyof typeof PO_TRACKER_PR;
+
+export function pickTrackerPr(value: string | string[] | undefined): PoTrackerPr | undefined {
+  return typeof value === "string" && value in PO_TRACKER_PR ? (value as PoTrackerPr) : undefined;
+}
+
+/** Purchase orders listed in the tracker when they have no payment request yet. */
+const TRACKED_PO_STATUSES = ["SUBMITTED", "APPROVED", "ISSUED", "CLOSED", "CANCELLED"] as const;
+
+const TRACKER_PO_SELECT = {
+  id: true,
+  number: true,
+  status: true,
+  total: true,
+  invoiceNo: true,
+  supplierName: true,
+  notes: true,
+  materialRequest: { select: { id: true, number: true } },
+  goodsReceipts: {
+    where: { status: { notIn: [...VOID_GRN_STATUSES] } },
+    orderBy: { number: "asc" },
+    select: { id: true, number: true, deliveryNote: true, invoiceNo: true },
+  },
+} satisfies Prisma.PurchaseOrderSelect;
+
+/** Distinct, non-empty invoice numbers. */
+function distinctInvoiceNos(values: (string | null | undefined)[]) {
+  return [...new Set(values.map((value) => value?.trim()).filter((value): value is string => Boolean(value)))];
+}
+
 /**
  * One row per payment request (rejected ones left out), with its PO, MR, GRNs
- * and Finance dates. A PO is Complete once the invoices submitted to Finance
- * cover its total; a request without a PO once its own invoice is. A cancelled
- * request, or one against a cancelled PO, is listed as Cancelled and left out
- * of the totals. Invoice numbers are collected from the request, its PO and the
- * PO's GRNs.
+ * and Finance dates, plus one row per purchase order (by order date) that has
+ * no payment request yet. A PO is Complete once the invoices submitted to
+ * Finance cover its total; a request without a PO once its own invoice is. A
+ * cancelled request, or one against a cancelled PO, is listed as Cancelled and
+ * left out of the totals. Invoice numbers are collected from the request, its
+ * PO and the PO's GRNs.
  */
 export async function poTracker(
   range: DateRange,
-  filters: { projectId?: string; supplierId?: string; completion?: PoTrackerCompletion },
+  filters: { projectId?: string; supplierId?: string; completion?: PoTrackerCompletion; pr?: PoTrackerPr },
 ) {
   await requirePermission("reports:view");
-  const { projectId, supplierId, completion } = filters;
+  const { projectId, supplierId, completion, pr } = filters;
   const live = { notIn: [...VOID_PAYMENT_REQUEST_STATUSES] };
-  const requests = await prisma.paymentRequest.findMany({
+  const requests = pr === "without" ? [] : await prisma.paymentRequest.findMany({
     where: {
       status: { not: "REJECTED" },
       requestDate: inRange(range),
@@ -364,49 +396,86 @@ export async function poTracker(
       project: { select: { code: true, name: true, client: true } },
       purchaseOrder: {
         select: {
-          id: true,
-          number: true,
-          status: true,
-          total: true,
-          invoiceNo: true,
-          supplierName: true,
-          materialRequest: { select: { id: true, number: true } },
-          goodsReceipts: {
-            where: { status: { notIn: [...VOID_GRN_STATUSES] } },
-            orderBy: { number: "asc" },
-            select: { id: true, number: true, deliveryNote: true, invoiceNo: true },
-          },
+          ...TRACKER_PO_SELECT,
           paymentRequests: { where: { status: live }, select: { amount: true, invoiceSubmittedOn: true } },
         },
       },
     },
   });
 
-  const rows = requests
-    .map((request) => {
-      const po = request.purchaseOrder;
-      const invoicedToFinance = po
-        ? po.paymentRequests.filter((p) => p.invoiceSubmittedOn).reduce((sum, p) => sum.plus(p.amount), ZERO)
-        : ZERO;
-      const cancelled = request.status === "CANCELLED" || po?.status === "CANCELLED";
-      const complete = !cancelled && (po ? invoicedToFinance.gte(po.total) : request.invoiceSubmittedOn !== null);
-      return {
-        ...request,
-        supplierName: po?.supplierName ?? request.supplier?.name ?? request.inFavorOf,
-        grns: po?.goodsReceipts ?? [],
-        deliveryNote: (po?.goodsReceipts ?? []).some((grn) => grn.deliveryNote),
-        // The invoice may be recorded on the request, its PO or a GRN; list each distinct number.
-        invoiceNos: [
-          ...new Set(
-            [request.invoiceNo, po?.invoiceNo, ...(po?.goodsReceipts ?? []).map((grn) => grn.invoiceNo)]
-              .map((value) => value?.trim())
-              .filter((value): value is string => Boolean(value)),
-          ),
-        ],
-        complete,
-        cancelled,
-      };
-    })
+  // Orders with no payment request at all (rejected ones don't count), by order date.
+  const ordersWithoutPr = pr === "with" ? [] : await prisma.purchaseOrder.findMany({
+    where: {
+      status: { in: [...TRACKED_PO_STATUSES] },
+      orderDate: inRange(range),
+      paymentRequests: { none: { status: { not: "REJECTED" } } },
+      ...(projectId && { projectId }),
+      ...(supplierId && { supplierId }),
+    },
+    orderBy: [{ orderDate: "asc" }, { number: "asc" }],
+    select: {
+      ...TRACKER_PO_SELECT,
+      orderDate: true,
+      currency: true,
+      project: { select: { code: true, name: true, client: true } },
+    },
+  });
+
+  const requestRows = requests.map((request) => {
+    const po = request.purchaseOrder;
+    const invoicedToFinance = po
+      ? po.paymentRequests.filter((p) => p.invoiceSubmittedOn).reduce((sum, p) => sum.plus(p.amount), ZERO)
+      : ZERO;
+    const cancelled = request.status === "CANCELLED" || po?.status === "CANCELLED";
+    const complete = !cancelled && (po ? invoicedToFinance.gte(po.total) : request.invoiceSubmittedOn !== null);
+    return {
+      key: request.id,
+      date: request.requestDate,
+      paymentRequest: { id: request.id, number: request.number },
+      amount: request.amount as Prisma.Decimal | null,
+      currency: request.currency,
+      requestDate: request.requestDate as Date | null,
+      claimNo: request.claimNo,
+      financeSubmittedOn: request.financeSubmittedOn,
+      invoiceSubmittedOn: request.invoiceSubmittedOn,
+      project: request.project,
+      purchaseOrder: po,
+      supplierName: po?.supplierName ?? request.supplier?.name ?? request.inFavorOf,
+      grns: po?.goodsReceipts ?? [],
+      deliveryNote: (po?.goodsReceipts ?? []).some((grn) => grn.deliveryNote),
+      // The invoice may be recorded on the request, its PO or a GRN; list each distinct number.
+      invoiceNos: distinctInvoiceNos([request.invoiceNo, po?.invoiceNo, ...(po?.goodsReceipts ?? []).map((g) => g.invoiceNo)]),
+      // The request's tracker remarks, then the PO's internal notes.
+      remarks: [request.trackerRemarks, po?.notes].map((value) => value?.trim()).filter(Boolean).join("\n"),
+      complete,
+      cancelled,
+    };
+  });
+
+  const orderRows = ordersWithoutPr.map((po) => ({
+    key: `po-${po.id}`,
+    date: po.orderDate,
+    paymentRequest: null,
+    amount: null,
+    currency: po.currency,
+    requestDate: null,
+    claimNo: null,
+    financeSubmittedOn: null,
+    invoiceSubmittedOn: null,
+    project: po.project,
+    purchaseOrder: po,
+    supplierName: po.supplierName,
+    grns: po.goodsReceipts,
+    deliveryNote: po.goodsReceipts.some((grn) => grn.deliveryNote),
+    invoiceNos: distinctInvoiceNos([po.invoiceNo, ...po.goodsReceipts.map((g) => g.invoiceNo)]),
+    remarks: po.notes?.trim() ?? "",
+    // Nothing has been requested for payment, so the order can't be complete yet.
+    complete: false,
+    cancelled: po.status === "CANCELLED",
+  }));
+
+  const rows = [...requestRows, ...orderRows]
+    .sort((a, b) => a.date.getTime() - b.date.getTime())
     .filter((row) => {
       if (completion === "cancelled") return row.cancelled;
       if (completion === "complete") return row.complete;
@@ -417,11 +486,13 @@ export async function poTracker(
   // Cancelled rows are listed but not counted.
   const totals = new Map<string, Prisma.Decimal>();
   for (const row of rows) {
-    if (!row.cancelled) totals.set(row.currency, (totals.get(row.currency) ?? ZERO).plus(row.amount));
+    if (!row.cancelled && row.amount) totals.set(row.currency, (totals.get(row.currency) ?? ZERO).plus(row.amount));
   }
   return {
     rows,
     totals: [...totals.entries()].sort(([a], [b]) => a.localeCompare(b)),
+    requestCount: rows.filter((row) => row.paymentRequest).length,
+    withoutPrCount: rows.filter((row) => !row.paymentRequest).length,
     completeCount: rows.filter((row) => row.complete).length,
     cancelledCount: rows.filter((row) => row.cancelled).length,
   };

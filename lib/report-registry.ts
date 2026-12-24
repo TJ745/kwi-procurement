@@ -3,7 +3,7 @@ export const REPORTS = [
   {
     slug: "po-tracker",
     title: "PO tracker",
-    description: "Every payment request with its MR, PO, GRNs, invoice and Finance submission, and whether the PO is complete.",
+    description: "Every payment request, and every PO without one yet, with its MR, PO, GRNs, invoice and Finance submission, and whether the PO is complete.",
   },
   {
     slug: "supplier-statement",

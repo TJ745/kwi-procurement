@@ -366,6 +366,20 @@ export default async function Page({ params }: PageProps<"/purchase-orders/[id]"
           )}
         </CardContent>
       </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Notes</CardTitle>
+          <CardDescription>Internal only, not printed on the PDF.</CardDescription>
+        </CardHeader>
+        <CardContent>
+          {order.notes ? (
+            <p className="text-sm whitespace-pre-line">{order.notes}</p>
+          ) : (
+            <p className="text-sm text-muted-foreground">No notes on this order.</p>
+          )}
+        </CardContent>
+      </Card>
     </div>
   );
 }

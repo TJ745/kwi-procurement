@@ -317,13 +317,23 @@ export function PoTrackerView({
   formatDate,
   print,
 }: Common & { data: Awaited<ReturnType<typeof poTracker>> }) {
-  if (data.rows.length === 0) return <Empty>No payment requests match these filters.</Empty>;
+  if (data.rows.length === 0) return <Empty>No payment requests or purchase orders match these filters.</Empty>;
   const date = (value: Date | null) => (value ? formatDate.calendarDate(value) : "—");
   return (
     <div className="flex flex-col gap-3">
       <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
         <span className="text-muted-foreground print:text-neutral-600">
-          {data.rows.length} payment request{data.rows.length === 1 ? "" : "s"} · {data.completeCount} complete
+          {(data.requestCount > 0 || data.withoutPrCount === 0) &&
+            `${data.requestCount} payment request${data.requestCount === 1 ? "" : "s"}`}
+          {data.withoutPrCount > 0 && (
+            <>
+              {data.requestCount > 0 && " · "}
+              <span className="font-medium text-amber-700 dark:text-amber-400 print:text-amber-800">
+                {data.withoutPrCount} PO{data.withoutPrCount === 1 ? "" : "s"} without payment request
+              </span>
+            </>
+          )}
+          {` · ${data.completeCount} complete`}
           {data.cancelledCount > 0 && (
             <>
               {" · "}
@@ -365,12 +375,14 @@ export function PoTrackerView({
           <tbody>
             {data.rows.map((row, index) => (
               <tr
-                key={row.id}
-                // Cancelled rows are tinted red, also when printed.
+                key={row.key}
+                // Cancelled rows are tinted red, POs without a payment request amber, also when printed.
                 className={
                   row.cancelled
                     ? "bg-red-50 text-red-900 [print-color-adjust:exact] dark:bg-red-950/40 dark:text-red-200"
-                    : undefined
+                    : !row.paymentRequest
+                      ? "bg-amber-50 [print-color-adjust:exact] dark:bg-amber-950/30"
+                      : undefined
                 }
               >
                 <td className="num">{index + 1}</td>
@@ -391,9 +403,13 @@ export function PoTrackerView({
                   )}
                 </td>
                 <td className="whitespace-nowrap">
-                  <Ref href={`/payment-requests/${row.id}`} print={print}>{row.number}</Ref>
+                  {row.paymentRequest ? (
+                    <Ref href={`/payment-requests/${row.paymentRequest.id}`} print={print}>{row.paymentRequest.number}</Ref>
+                  ) : (
+                    <span className="font-medium text-amber-700 dark:text-amber-400 print:text-amber-800">No PR yet</span>
+                  )}
                 </td>
-                <td className="num whitespace-nowrap">{formatMoney(row.amount.toString(), row.currency)}</td>
+                <td className="num whitespace-nowrap">{row.amount ? formatMoney(row.amount.toString(), row.currency) : "—"}</td>
                 <td className="whitespace-nowrap">{date(row.requestDate)}</td>
                 <td>
                   <div className="flex flex-col">
@@ -428,7 +444,7 @@ export function PoTrackerView({
                     <span className="text-muted-foreground print:text-neutral-600">Not complete</span>
                   )}
                 </td>
-                <td className="whitespace-pre-line">{row.trackerRemarks ?? ""}</td>
+                <td className="whitespace-pre-line">{row.remarks}</td>
               </tr>
             ))}
           </tbody>

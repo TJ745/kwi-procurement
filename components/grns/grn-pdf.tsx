@@ -135,8 +135,17 @@ const s = StyleSheet.create({
   td: { paddingVertical: 3, paddingHorizontal: 3 },
   cell: { borderRightWidth: 1, borderRightColor: BORDER },
   num: { textAlign: "right" },
+  // Closes the item table, so nothing can be added under the last line.
+  endRow: {
+    paddingVertical: 3,
+    textAlign: "center",
+    fontFamily: "Helvetica-Oblique",
+    color: MUTED,
+    fontSize: 7.5,
+  },
   remarks: { marginTop: 10, borderWidth: 1, borderColor: BORDER },
-  signRow: { flexDirection: "row", gap: 12, marginTop: "auto" },
+  // Directly under the remarks on multi-page GRNs; pinned to the bottom on one-page GRNs.
+  signRow: { flexDirection: "row", gap: 12, paddingTop: 12 },
   signBox: {
     flex: 1,
     borderWidth: 1,
@@ -236,7 +245,20 @@ function SignatureBox({ signatory }: { signatory: Signatory }) {
   );
 }
 
-export function GrnPdf({ data }: { data: GrnPdfData }) {
+// paddingTop + height of the signature row.
+const SIGNATURES_HEIGHT = 12 + 130;
+
+export function GrnPdf({
+  data,
+  pinSignatures = false,
+}: {
+  data: GrnPdfData;
+  /**
+   * Push the signature boxes to the bottom of the page. The route sets this
+   * only when the GRN fits on one page; on longer GRNs they follow the remarks.
+   */
+  pinSignatures?: boolean;
+}) {
   const { company } = data;
   const footer = pdfFooterLayout(company.footer, {
     pageWidth: A4_WIDTH.landscape,
@@ -261,7 +283,8 @@ export function GrnPdf({ data }: { data: GrnPdfData }) {
         orientation="landscape"
         style={[s.page, footer ? { paddingBottom: footer.padding } : {}]}
       >
-        <View style={s.header}>
+        {/* Repeated on every page, so each page names its document. */}
+        <View style={s.header} fixed>
           <View style={s.company}>
             {/* eslint-disable-next-line jsx-a11y/alt-text -- react-pdf Image, not an HTML img */}
             {company.logo && <Image style={s.logo} src={company.logo} />}
@@ -381,16 +404,21 @@ export function GrnPdf({ data }: { data: GrnPdfData }) {
               </View>
             );
           })}
+          <Text style={s.endRow} wrap={false}>
+            *** {data.lines.length} {data.lines.length === 1 ? "item" : "items"} · nothing follows ***
+          </Text>
         </View>
 
-        <View style={s.remarks} wrap={false}>
+        {/* If the signature boxes would not fit after the remarks, move the
+            remarks with them, so the last page is never only signatures. */}
+        <View style={s.remarks} wrap={false} minPresenceAhead={SIGNATURES_HEIGHT}>
           <Text style={s.panelTitle}>Remarks</Text>
           <Text style={{ padding: 5, minHeight: 24 }}>
             {data.remarks ?? ""}
           </Text>
         </View>
 
-        <View style={s.signRow} wrap={false}>
+        <View style={[s.signRow, pinSignatures ? { marginTop: "auto" } : {}]} wrap={false}>
           {data.signatories.map((signatory, index) => (
             <SignatureBox key={index} signatory={signatory} />
           ))}

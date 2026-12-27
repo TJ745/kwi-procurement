@@ -8,18 +8,13 @@ import { amountInWords } from "@/lib/amount-in-words";
 import { createDateFormatter, formatQuantity } from "@/lib/format";
 import { formatMoney } from "@/lib/money";
 import { loadPdfImages } from "@/lib/pdf-images";
+import { renderWithPinnedSignatures } from "@/lib/pdf-page-count";
 import { prisma } from "@/lib/prisma";
 import { fromSnapshot, PO_DOCUMENT_INCLUDE } from "@/lib/purchase-order-revisions";
 import { getAuthContext } from "@/lib/session";
 import { documentSignatories } from "@/lib/signatories";
 import { PURCHASE_ORDER_STATUS_LABELS } from "@/lib/validation/purchase-order";
 import { projectName } from "@/lib/projects";
-
-/** Page count from the page tree of a PDF that react-pdf wrote. */
-function pdfPageCount(pdf: Buffer) {
-  const match = /\/Type\s*\/Pages\b[^>]*?\/Count\s+(\d+)/.exec(pdf.toString("latin1"));
-  return match ? Number(match[1]) : 1;
-}
 
 /** Printable A4 PDF of a purchase order, for users who can view it. */
 export async function GET(request: Request, { params }: RouteContext<"/purchase-orders/[id]/pdf">) {
@@ -116,14 +111,10 @@ export async function GET(request: Request, { params }: RouteContext<"/purchase-
     signatories: documentSignatories(settings.signatories, "purchaseOrder", order.createdBy.name),
   };
 
-  // A one-page PO has its signature boxes at the bottom of the page. Pinning
-  // them never changes whether the PO fits on one page, so render pinned
-  // first; if it runs onto more pages, render again with the boxes directly
-  // under the totals instead.
-  let pdf = await renderToBuffer(<PurchaseOrderPdf data={data} pinSignatures />);
-  if (pdfPageCount(pdf) > 1) {
-    pdf = await renderToBuffer(<PurchaseOrderPdf data={data} />);
-  }
+  // Signature boxes at the bottom of a one-page PO, directly under the totals on longer ones.
+  const pdf = await renderWithPinnedSignatures((pinSignatures) =>
+    renderToBuffer(<PurchaseOrderPdf data={data} pinSignatures={pinSignatures} />),
+  );
   const filename = order.number.replace(/[^A-Za-z0-9._-]/g, "_");
 
   return new Response(new Uint8Array(pdf), {

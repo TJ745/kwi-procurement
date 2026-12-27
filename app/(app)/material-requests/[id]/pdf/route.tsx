@@ -6,6 +6,7 @@ import {
 } from "@/components/material-requests/material-request-pdf";
 import { createDateFormatter, formatQuantity } from "@/lib/format";
 import { loadPdfImages } from "@/lib/pdf-images";
+import { renderWithPinnedSignatures } from "@/lib/pdf-page-count";
 import { prisma } from "@/lib/prisma";
 import { getAuthContext } from "@/lib/session";
 import { documentSignatories } from "@/lib/signatories";
@@ -70,7 +71,10 @@ export async function GET(_request: Request, { params }: RouteContext<"/material
     })),
   };
 
-  const pdf = await renderToBuffer(<MaterialRequestPdf data={data} />);
+  // Signature boxes at the bottom of a one-page MR, directly under the items on longer ones.
+  const pdf = await renderWithPinnedSignatures((pinSignatures) =>
+    renderToBuffer(<MaterialRequestPdf data={data} pinSignatures={pinSignatures} />),
+  );
   const filename = request.number.replace(/[^A-Za-z0-9._-]/g, "_");
 
   return new Response(new Uint8Array(pdf), {

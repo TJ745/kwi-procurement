@@ -55,6 +55,8 @@ export type MaterialRequestPdfData = {
 
 const BORDER = "#d4d4d4";
 const MUTED = "#525252";
+// paddingTop + minHeight of the signature row, plus the "nothing follows" row.
+const CLOSING_HEIGHT = 24 + 150 + 20;
 
 const styles = StyleSheet.create({
   page: {
@@ -97,13 +99,24 @@ const styles = StyleSheet.create({
   },
   infoLabel: { width: 65, color: MUTED },
   infoValue: { flex: 1, fontFamily: "Helvetica-Bold" },
-  table: { marginTop: 14, borderWidth: 1, borderColor: BORDER },
+  // Rows sit directly on the page (not inside one table box), so the last item
+  // row can move to the next page together with the signature boxes.
   row: {
     flexDirection: "row",
+    borderLeftWidth: 1,
+    borderRightWidth: 1,
     borderBottomWidth: 1,
-    borderBottomColor: BORDER,
+    borderColor: BORDER,
   },
-  headRow: { backgroundColor: "#f5f5f5" },
+  headRow: { backgroundColor: "#f5f5f5", borderTopWidth: 1, marginTop: 14 },
+  // Closes the item table, so nothing can be added under the last line.
+  endRow: {
+    paddingVertical: 4,
+    textAlign: "center",
+    fontFamily: "Helvetica-Oblique",
+    color: MUTED,
+    fontSize: 8,
+  },
   th: {
     fontFamily: "Helvetica-Bold",
     paddingVertical: 5,
@@ -131,11 +144,10 @@ const styles = StyleSheet.create({
     borderRightColor: BORDER,
   },
   colRemarks: { flex: 2 },
-  // marginTop "auto" pushes the boxes to the bottom of the last page, just above the footer.
+  // Directly under the items on multi-page MRs; pinned to the bottom on one-page MRs.
   signatures: {
     flexDirection: "row",
     gap: 12,
-    marginTop: "auto",
     paddingTop: 24,
   },
   signBox: {
@@ -190,7 +202,17 @@ function SignatureBox({ signatory }: { signatory: Signatory }) {
   );
 }
 
-export function MaterialRequestPdf({ data }: { data: MaterialRequestPdfData }) {
+export function MaterialRequestPdf({
+  data,
+  pinSignatures = false,
+}: {
+  data: MaterialRequestPdfData;
+  /**
+   * Push the signature boxes to the bottom of the page. The route sets this
+   * only when the MR fits on one page; on longer MRs they follow the items.
+   */
+  pinSignatures?: boolean;
+}) {
   const { company } = data;
   const footer = pdfFooterLayout(company.footer, {
     pageWidth: A4_WIDTH.portrait,
@@ -214,7 +236,8 @@ export function MaterialRequestPdf({ data }: { data: MaterialRequestPdfData }) {
         size="A4"
         style={[styles.page, footer ? { paddingBottom: footer.padding } : {}]}
       >
-        <View style={styles.header}>
+        {/* Repeated on every page, so each page names its document. */}
+        <View style={styles.header} fixed>
           <View style={styles.company}>
             {/* eslint-disable-next-line jsx-a11y/alt-text -- react-pdf Image, not an HTML img */}
             {company.logo && <Image style={styles.logo} src={company.logo} />}
@@ -244,28 +267,42 @@ export function MaterialRequestPdf({ data }: { data: MaterialRequestPdfData }) {
           <InfoCell label="Category :" value={data.category} />
         </View>
 
-        <View style={styles.table}>
-          <View style={[styles.row, styles.headRow]} fixed>
-            <Text style={[styles.th, styles.colSr]}>Sr No</Text>
-            <Text style={[styles.th, styles.colName]}>Material</Text>
-            <Text style={[styles.th, styles.colUnit]}>Unit</Text>
-            <Text style={[styles.th, styles.colQty]}>Quantity</Text>
-            <Text style={[styles.th, styles.colRemarks]}>Remarks</Text>
+        {/* Column headings, repeated on every page the items continue on. */}
+        <View style={[styles.row, styles.headRow]} fixed>
+          <Text style={[styles.th, styles.colSr]}>Sr No</Text>
+          <Text style={[styles.th, styles.colName]}>Material</Text>
+          <Text style={[styles.th, styles.colUnit]}>Unit</Text>
+          <Text style={[styles.th, styles.colQty]}>Quantity</Text>
+          <Text style={[styles.th, styles.colRemarks]}>Remarks</Text>
+        </View>
+        {data.lines.map((line, index) => (
+          <View
+            key={line.lineNo}
+            style={styles.row}
+            wrap={false}
+            // If the signature boxes would not fit after the last item, that
+            // item moves with them, so the last page is never only signatures.
+            minPresenceAhead={index === data.lines.length - 1 ? CLOSING_HEIGHT : undefined}
+          >
+            <Text style={[styles.td, styles.colSr]}>{line.lineNo}</Text>
+            <Text style={[styles.td, styles.colName]}>{line.name}</Text>
+            <Text style={[styles.td, styles.colUnit]}>{line.unit}</Text>
+            <Text style={[styles.td, styles.colQty]}>{line.quantity}</Text>
+            <Text style={[styles.td, styles.colRemarks]}>
+              {line.remarks ?? ""}
+            </Text>
           </View>
-          {data.lines.map((line) => (
-            <View key={line.lineNo} style={styles.row} wrap={false}>
-              <Text style={[styles.td, styles.colSr]}>{line.lineNo}</Text>
-              <Text style={[styles.td, styles.colName]}>{line.name}</Text>
-              <Text style={[styles.td, styles.colUnit]}>{line.unit}</Text>
-              <Text style={[styles.td, styles.colQty]}>{line.quantity}</Text>
-              <Text style={[styles.td, styles.colRemarks]}>
-                {line.remarks ?? ""}
-              </Text>
-            </View>
-          ))}
+        ))}
+        <View style={styles.row} wrap={false}>
+          <Text style={[styles.endRow, { flex: 1 }]}>
+            *** {data.lines.length} {data.lines.length === 1 ? "item" : "items"} · nothing follows ***
+          </Text>
         </View>
 
-        <View style={styles.signatures} wrap={false}>
+        <View
+          style={[styles.signatures, pinSignatures ? { marginTop: "auto" } : {}]}
+          wrap={false}
+        >
           {data.signatories.map((signatory, index) => (
             <SignatureBox key={index} signatory={signatory} />
           ))}

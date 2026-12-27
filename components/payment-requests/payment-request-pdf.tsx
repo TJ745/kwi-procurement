@@ -356,7 +356,8 @@ export function PaymentRequestPdf({ data }: { data: PaymentRequestPdfData }) {
         size="A4"
         style={[s.page, footer ? { paddingBottom: footer.padding } : {}]}
       >
-        <View style={s.header}>
+        {/* Repeated on every page, so each page names its document. */}
+        <View style={s.header} fixed>
           <View style={s.company}>
             {/* eslint-disable-next-line jsx-a11y/alt-text -- react-pdf Image, not an HTML img */}
             {company.logo && <Image style={s.logo} src={company.logo} />}

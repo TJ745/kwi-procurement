@@ -4,6 +4,7 @@ import { GrnPdf, type GrnPdfData } from "@/components/grns/grn-pdf";
 import { createDateFormatter, formatQuantity } from "@/lib/format";
 import { GRN_STATUS_LABELS } from "@/lib/grn";
 import { loadPdfImages } from "@/lib/pdf-images";
+import { renderWithPinnedSignatures } from "@/lib/pdf-page-count";
 import { prisma } from "@/lib/prisma";
 import { getAuthContext } from "@/lib/session";
 import { documentSignatories } from "@/lib/signatories";
@@ -81,7 +82,10 @@ export async function GET(_request: Request, { params }: RouteContext<"/grn/[id]
     signatories: documentSignatories(settings.signatories, "goodsReceipt", grn.createdBy.name),
   };
 
-  const pdf = await renderToBuffer(<GrnPdf data={data} />);
+  // Signature boxes at the bottom of a one-page GRN, directly under the remarks on longer ones.
+  const pdf = await renderWithPinnedSignatures((pinSignatures) =>
+    renderToBuffer(<GrnPdf data={data} pinSignatures={pinSignatures} />),
+  );
   const filename = grn.number.replace(/[^A-Za-z0-9._-]/g, "_");
 
   return new Response(new Uint8Array(pdf), {

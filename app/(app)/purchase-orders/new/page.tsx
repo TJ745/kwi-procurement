@@ -69,6 +69,7 @@ export default async function Page({ searchParams }: PageProps<"/purchase-orders
     currency: settings.currency,
     discount: "0",
     vatRate: settings.defaultVatRate.toString(),
+    rounding: "",
     terms: settings.purchaseOrderTerms ?? "",
     notes: "",
     lines: source

@@ -51,6 +51,8 @@ export type TotalsInput = {
   lines: { quantity: string; unitPrice: string }[];
   discount: string;
   vatRate: string;
+  /** Signed rounding adjustment added after VAT, e.g. "-0.01"; "" or "0" for none. */
+  rounding?: string;
   currency: string;
 };
 
@@ -61,17 +63,22 @@ export type Totals = {
   discount: string;
   taxable: string;
   vatAmount: string;
+  rounding: string;
   total: string;
 };
 
 const isNumber = (value: string) => /^\d+(\.\d+)?$/.test(value.trim());
+const isSignedNumber = (value: string) => /^[-+]?\d+(\.\d+)?$/.test(value.trim());
 
 /**
  * Line total = round(qty × unit price); subtotal = Σ line totals;
- * VAT = round((subtotal − discount) × rate%); total = subtotal − discount + VAT.
+ * VAT = round((subtotal − discount) × rate%);
+ * total = subtotal − discount + VAT + rounding. The rounding adjustment lets a
+ * VAT-inclusive total land on a round figure (15% VAT can only give 999.99 or
+ * 1,000.01, never 1,000.00).
  * Unparseable values count as 0 (the form shows its own validation errors).
  */
-export function computeTotals({ lines, discount, vatRate, currency }: TotalsInput): Totals {
+export function computeTotals({ lines, discount, vatRate, rounding = "", currency }: TotalsInput): Totals {
   const digits = currencyDigits(currency);
   const lineUnits = lines.map(({ quantity, unitPrice }) =>
     isNumber(quantity) && isNumber(unitPrice)
@@ -84,6 +91,12 @@ export function computeTotals({ lines, discount, vatRate, currency }: TotalsInpu
   const rate = isNumber(vatRate) ? toUnits(vatRate, RATE_SCALE) : ZERO;
   // taxable (digits) × rate (2 dp) / 100 → drop 2 + 2 places.
   const vat = roundDrop(taxable * rate, RATE_SCALE + 2);
+  let roundingUnits = ZERO;
+  if (isSignedNumber(rounding)) {
+    const trimmed = rounding.trim();
+    const magnitude = roundDrop(toUnits(trimmed.replace(/^[-+]/, ""), PRICE_SCALE), PRICE_SCALE - digits);
+    roundingUnits = trimmed.startsWith("-") ? -magnitude : magnitude;
+  }
   return {
     digits,
     lineTotals: lineUnits.map((value) => fromUnits(value, digits)),
@@ -91,7 +104,8 @@ export function computeTotals({ lines, discount, vatRate, currency }: TotalsInpu
     discount: fromUnits(discountUnits, digits),
     taxable: fromUnits(taxable, digits),
     vatAmount: fromUnits(vat, digits),
-    total: fromUnits(taxable + vat, digits),
+    rounding: fromUnits(roundingUnits, digits),
+    total: fromUnits(taxable + vat + roundingUnits, digits),
   };
 }
 

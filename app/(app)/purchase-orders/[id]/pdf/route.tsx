@@ -102,6 +102,7 @@ export async function GET(request: Request, { params }: RouteContext<"/purchase-
       totalAfterDiscount: amount(order.subtotal.minus(order.discount)),
       vatRate: order.vatRate.toString(),
       vatAmount: amount(order.vatAmount),
+      rounding: order.rounding.isZero() ? null : amount(order.rounding),
       total: amount(order.total),
       totalInWords: amountInWords(order.total, order.currency),
     },

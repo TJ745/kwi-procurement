@@ -49,11 +49,17 @@ function toData(input: PurchaseOrderInput) {
     lines: input.lines,
     discount: input.discount,
     vatRate: input.vatRate,
+    rounding: input.rounding,
     currency: input.currency,
   });
   if (totals.taxable.startsWith("-")) {
     throw new ActionError("The discount cannot exceed the subtotal.", {
       discount: "The discount cannot exceed the subtotal.",
+    });
+  }
+  if (totals.total.startsWith("-")) {
+    throw new ActionError("The rounding cannot make the total negative.", {
+      rounding: "The rounding cannot make the total negative.",
     });
   }
   const header = {
@@ -79,6 +85,7 @@ function toData(input: PurchaseOrderInput) {
     discount: totals.discount,
     vatRate: input.vatRate,
     vatAmount: totals.vatAmount,
+    rounding: totals.rounding,
     total: totals.total,
     terms: orNull(input.terms),
     notes: orNull(input.notes),
@@ -278,6 +285,7 @@ const REVISED_FIELDS = [
   "discount",
   "vatRate",
   "vatAmount",
+  "rounding",
   "total",
   "terms",
 ] as const;

@@ -85,6 +85,8 @@ export function PurchaseOrderForm({
   // Unticked by default: a revision is only made when the user ticks it.
   const [asRevision, setAsRevision] = useState(false);
   const [revisionReason, setRevisionReason] = useState("");
+  // Rounding is only offered on the POs that need it: ticked when this PO already has one.
+  const [applyRounding, setApplyRounding] = useState(() => Number(defaultValues.rounding || "0") !== 0);
   const { form, onSubmit } = useActionForm({
     schema: purchaseOrderSchema,
     defaultValues,
@@ -101,11 +103,15 @@ export function PurchaseOrderForm({
   const isSubmitting = form.formState.isSubmitting;
   const linesError = form.formState.errors.lines?.root ?? form.formState.errors.lines;
 
-  const [watchedLines, discount, vatRate, currency] = useWatch({
+  const [watchedLines, discount, vatRate, rounding, currency] = useWatch({
     control,
-    name: ["lines", "discount", "vatRate", "currency"],
+    name: ["lines", "discount", "vatRate", "rounding", "currency"],
   });
-  const totals = computeTotals({ lines: watchedLines ?? [], discount, vatRate, currency });
+  const totals = computeTotals({ lines: watchedLines ?? [], discount, vatRate, rounding, currency });
+  // Adjustment that brings the total before rounding to the nearest whole amount.
+  const beforeRounding = Number(computeTotals({ lines: watchedLines ?? [], discount, vatRate, currency }).total);
+  const toWhole = (Math.round(beforeRounding) - beforeRounding).toFixed(totals.digits);
+  const canRoundToWhole = Math.abs(Number(toWhole)) > 0 && Math.abs(Number(toWhole)) <= 1;
 
   function onSupplierSelect(id: string) {
     const supplier = options.suppliers.find((option) => option.value === id);
@@ -314,11 +320,50 @@ export function PurchaseOrderForm({
               </div>
               <TextField control={control} name="discount" label="Discount" inputMode="decimal" />
               <TextField control={control} name="vatRate" label="VAT %" inputMode="decimal" />
+              <div className="col-span-2 flex flex-col gap-2">
+                <Field orientation="horizontal">
+                  <Checkbox
+                    id="po-apply-rounding"
+                    checked={applyRounding}
+                    onCheckedChange={(checked) => {
+                      setApplyRounding(checked === true);
+                      // Unticking removes the adjustment.
+                      if (checked !== true) setValue("rounding", "", { shouldDirty: true, shouldValidate: true });
+                    }}
+                  />
+                  <FieldLabel htmlFor="po-apply-rounding">Apply rounding</FieldLabel>
+                </Field>
+                {applyRounding && (
+                  <>
+                    <TextField
+                      control={control}
+                      name="rounding"
+                      label="Rounding"
+                      inputMode="decimal"
+                      placeholder="0.00"
+                      description="At most 1.00 either way, e.g. -0.01 to make 1,000.01 a round 1,000.00. Printed on the PDF."
+                    />
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="w-fit"
+                      disabled={!canRoundToWhole}
+                      onClick={() => setValue("rounding", toWhole, { shouldDirty: true, shouldValidate: true })}
+                    >
+                      Round total to {formatMoney(Math.round(beforeRounding).toString(), currency)}
+                    </Button>
+                  </>
+                )}
+              </div>
             </FieldGroup>
             <dl className="flex flex-col gap-1.5 border-t pt-3 text-sm tabular-nums">
               <TotalRow label="Subtotal" value={formatMoney(totals.subtotal, currency)} />
               <TotalRow label="Discount" value={`− ${formatMoney(totals.discount, currency)}`} />
               <TotalRow label={`VAT (${vatRate || 0}%)`} value={formatMoney(totals.vatAmount, currency)} />
+              {Number(totals.rounding) !== 0 && (
+                <TotalRow label="Rounding" value={formatMoney(totals.rounding, currency)} />
+              )}
               <div className="mt-1 flex items-center justify-between border-t pt-2 text-base font-semibold">
                 <dt>Grand total</dt>
                 <dd>{formatMoney(totals.total, currency)}</dd>

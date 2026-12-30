@@ -245,6 +245,9 @@ export default async function Page({ params }: PageProps<"/purchase-orders/[id]"
           <div className="flex justify-between"><dt className="text-muted-foreground">Subtotal</dt><dd>{money(order.subtotal)}</dd></div>
           <div className="flex justify-between"><dt className="text-muted-foreground">Discount</dt><dd>− {money(order.discount)}</dd></div>
           <div className="flex justify-between"><dt className="text-muted-foreground">VAT ({order.vatRate.toString()}%)</dt><dd>{money(order.vatAmount)}</dd></div>
+          {!order.rounding.isZero() && (
+            <div className="flex justify-between"><dt className="text-muted-foreground">Rounding</dt><dd>{money(order.rounding)}</dd></div>
+          )}
           <div className="mt-1 flex justify-between border-t pt-2 text-base font-semibold"><dt>Grand total</dt><dd>{money(order.total)}</dd></div>
         </dl>
       </Card>

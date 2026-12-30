@@ -70,6 +70,8 @@ export type PurchaseOrderPdfData = {
     totalAfterDiscount: string;
     vatRate: string;
     vatAmount: string;
+    /** Rounding adjustment after VAT, e.g. "-0.01"; null when there is none. */
+    rounding: string | null;
     total: string;
     /** Grand total in words, so a line added by hand no longer matches. */
     totalInWords: string;
@@ -465,6 +467,12 @@ export function PurchaseOrderPdf({
               <Text style={s.muted}>VAT ({totals.vatRate}%)</Text>
               <Text>{totals.vatAmount}</Text>
             </View>
+            {totals.rounding && (
+              <View style={s.totalRow}>
+                <Text style={s.muted}>Rounding</Text>
+                <Text>{totals.rounding}</Text>
+              </View>
+            )}
             <View style={[s.totalRow, s.grandRow]}>
               <Text style={s.bold}>Grand total ({data.currency})</Text>
               <Text style={[s.bold, { fontSize: 11 }]}>{totals.total}</Text>

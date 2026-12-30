@@ -96,6 +96,12 @@ export const purchaseOrderSchema = z
       .trim()
       .regex(/^\d{1,3}(\.\d{1,2})?$/, "Enter a VAT % with up to 2 decimals.")
       .refine((value) => Number(value) <= 100, "VAT % cannot exceed 100."),
+    // Signed adjustment after VAT ("-0.01"), only for rounding: at most 1.00 either way.
+    rounding: z
+      .string()
+      .trim()
+      .regex(/^([-+]?\d{1,2}(\.\d{1,3})?)?$/, "Rounding: enter an amount such as -0.01 or 0.01.")
+      .refine((value) => Math.abs(Number(value || "0")) <= 1, "Rounding can be at most 1.00 either way."),
     terms: text("Terms & Conditions", 10_000),
     // Internal only; never printed.
     notes: text("Notes", 2000),

@@ -31,6 +31,9 @@ export function fromSnapshot(snapshot: Prisma.JsonValue): PurchaseOrderDocument 
   // so undoing a revision doesn't clear it).
   if (typeof order.quotationDate === "string") order.quotationDate = new Date(order.quotationDate);
   for (const key of DECIMAL_FIELDS) order[key] = new Prisma.Decimal(order[key] as string);
+  // Versions saved before the rounding adjustment existed had none: 0, so their
+  // total and rounding stay consistent when shown or restored.
+  order.rounding = new Prisma.Decimal(typeof order.rounding === "string" ? order.rounding : "0");
   order.lines = (order.lines as Record<string, unknown>[]).map((line) => {
     const copy = { ...line };
     for (const key of LINE_DECIMAL_FIELDS) copy[key] = new Prisma.Decimal(copy[key] as string);

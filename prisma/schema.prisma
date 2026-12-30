@@ -366,6 +366,9 @@ model PurchaseOrder {
   discount              Decimal                 @default(0) @db.Decimal(18, 3)
   vatRate               Decimal                 @db.Decimal(5, 2)
   vatAmount             Decimal                 @db.Decimal(18, 3)
+  // Signed adjustment after VAT so a VAT-inclusive total can be a round
+  // figure (e.g. -0.01 to turn 1,000.01 into 1,000.00); printed on the PDF.
+  rounding              Decimal                 @default(0) @db.Decimal(18, 3)
   total                 Decimal                 @db.Decimal(18, 3)
   terms                 String?
   // Internal notes: shown in the app and the PO Tracker, never on the PDF.
